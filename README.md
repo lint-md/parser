@@ -23,12 +23,18 @@ The MDX entry loads `remark-mdx` when the caller imports `@lint-md/parser/mdx`.
 The default entry supports Markdown without loading the MDX parser.
 
 ```ts
-import { parseMdx, parseMdxWithSourceMap } from '@lint-md/parser/mdx';
+import {
+  parseMdx,
+  parseMdxWithSourceMap,
+  type PositionedMdxRoot,
+} from '@lint-md/parser/mdx';
 
 const input = 'export const x = 1\n\n<Card title="Keep  spaces">Fix  text</Card>';
-const ast = parseMdx(input);
+const ast: PositionedMdxRoot = parseMdx(input);
 const { sourceMap } = parseMdxWithSourceMap(input);
 ```
+
+MDX AST types (`PositionedMdxRoot`, `MdxjsEsm`, `MdxJsxFlowElement`, `MdxFlowExpression`, etc.) are exported exclusively from `@lint-md/parser/mdx`, not from the default `@lint-md/parser` entry. The MDX entry does not globally augment `mdast`, so importing both `@lint-md/parser` and `@lint-md/parser/mdx` keeps `parseMd()`'s Markdown AST types isolated and avoids declaration conflicts with upstream `mdast-util-mdx` packages.
 
 The parser maps Markdown `text`, `inlineCode`, `code`, and link URL fields.
 It does not map JSX attribute values or JavaScript expression values.

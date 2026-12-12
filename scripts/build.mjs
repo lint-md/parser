@@ -90,7 +90,10 @@ function buildDeclarations() {
     'api-extractor.mdx.json',
   ]);
 
-  const augment = readFileSync(join(projectRoot, 'scripts/mdast-augment.d.ts'), 'utf8');
+  const augment = readFileSync(
+    join(projectRoot, 'scripts/mdast-augment.d.ts'),
+    'utf8',
+  );
   for (const base of ['lint-md-parser', 'lint-md-parser-mdx']) {
     const dtsPath = join(distDir, `${base}.d.ts`);
     const content = readFileSync(dtsPath, 'utf8') + augment;

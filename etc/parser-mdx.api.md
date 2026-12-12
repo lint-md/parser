@@ -13,16 +13,10 @@ import { InlineCode } from 'mdast';
 import { Link } from 'mdast';
 import { ListItem } from 'mdast';
 import type { Literal } from 'mdast';
-import type { MdxFlowExpression } from 'mdast-util-mdx';
-import type { MdxjsEsm } from 'mdast-util-mdx';
-import type { MdxJsxAttribute } from 'mdast-util-mdx';
-import type { MdxJsxAttributeValueExpression } from 'mdast-util-mdx';
-import type { MdxJsxExpressionAttribute } from 'mdast-util-mdx';
-import type { MdxJsxFlowElement } from 'mdast-util-mdx';
-import type { MdxJsxTextElement } from 'mdast-util-mdx';
-import type { MdxTextExpression } from 'mdast-util-mdx';
+import type { Paragraph } from 'mdast';
 import type { Parent } from 'mdast';
 import type { PhrasingContent } from 'mdast';
+import type { Program } from 'estree-jsx';
 import type { Root } from 'mdast';
 import { Text as Text_2 } from 'mdast';
 
@@ -109,8 +103,13 @@ export type MarkdownRoot = Root;
 // @public
 export interface MarkdownSourceMap {
     getCodeSourceInfo(node: MarkdownCodeNode): CodeSourceInfo;
-    getFieldSourceRange(node: MarkdownLinkNode | MarkdownDefinitionNode, field: 'url', valueStart: number, valueEnd: number): ParsedPosition;
-    getRaw(node: MarkdownNode | MarkdownTextNode | MarkdownInlineCodeNode | MarkdownCodeNode | MarkdownLinkNode | MarkdownDefinitionNode): string;
+    getFieldSourceRange(node: {
+        type: 'link' | 'definition';
+        url: string;
+    }, field: 'url', valueStart: number, valueEnd: number): ParsedPosition;
+    getRaw(node: {
+        type: string;
+    }): string;
     getSourceRange(node: MarkdownTextNode | MarkdownInlineCodeNode | MarkdownCodeNode, valueStart: number, valueEnd: number): ParsedPosition;
     getValueSourceIndex(node: MarkdownTextNode | MarkdownInlineCodeNode | MarkdownCodeNode): MarkdownValueSourceIndex;
 }
@@ -131,21 +130,74 @@ export interface MarkdownValueSourceIndex {
     sourceOffsetAt(valueIndex: number): number;
 }
 
-export { MdxFlowExpression }
+// @public
+export interface MdxFlowExpression extends Literal {
+    data?: ({
+        estree?: Program | null | undefined;
+    } & Literal['data']) | undefined;
+    type: 'mdxFlowExpression';
+}
 
-export { MdxjsEsm }
+// @public
+export interface MdxjsEsm extends Literal {
+    data?: ({
+        estree?: Program | null | undefined;
+    } & Literal['data']) | undefined;
+    type: 'mdxjsEsm';
+}
 
-export { MdxJsxAttribute }
+// @public
+export interface MdxJsxAttribute {
+    data?: Literal['data'];
+    name: string;
+    position?: Literal['position'];
+    type: 'mdxJsxAttribute';
+    value?: MdxJsxAttributeValueExpression | string | null | undefined;
+}
 
-export { MdxJsxAttributeValueExpression }
+// @public
+export interface MdxJsxAttributeValueExpression extends Literal {
+    data?: ({
+        estree?: Program | null | undefined;
+    } & Literal['data']) | undefined;
+    type: 'mdxJsxAttributeValueExpression';
+}
 
-export { MdxJsxExpressionAttribute }
+// @public
+export interface MdxJsxExpressionAttribute extends Literal {
+    data?: ({
+        estree?: Program | null | undefined;
+    } & Literal['data']) | undefined;
+    type: 'mdxJsxExpressionAttribute';
+}
 
-export { MdxJsxFlowElement }
+// @public
+export interface MdxJsxFlowElement {
+    attributes: Array<MdxJsxAttribute | MdxJsxExpressionAttribute>;
+    children: Array<WithMdxChildren<BlockContent | DefinitionContent> | MdxFlowExpression | MdxJsxFlowElement>;
+    data?: Literal['data'];
+    name: string | null;
+    position?: Literal['position'];
+    type: 'mdxJsxFlowElement';
+}
 
-export { MdxJsxTextElement }
+// @public
+export interface MdxJsxTextElement {
+    attributes: Array<MdxJsxAttribute | MdxJsxExpressionAttribute>;
+    children: Array<WithMdxChildren<PhrasingContent> | MdxTextExpression | MdxJsxTextElement>;
+    data?: Literal['data'];
+    name: string | null;
+    position?: Literal['position'];
+    type: 'mdxJsxTextElement';
+}
 
-export { MdxTextExpression }
+// @public
+export interface MdxTextExpression extends Literal {
+    data?: ({
+        estree?: Program | null | undefined;
+    } & Literal['data']) | undefined;
+    type: 'mdxTextExpression';
+}
 
 // @public
 export interface ParsedMdxDocument {
@@ -189,7 +241,7 @@ export type PositionedMarkdownNode = Positioned<MarkdownNode>;
 export type PositionedMarkdownRoot = Positioned<MarkdownRoot>;
 
 // @public
-export type PositionedMdxRoot = Positioned<MarkdownRoot>;
+export type PositionedMdxRoot = Positioned<WithMdxChildren<MarkdownRoot>>;
 
 // @public
 export class SourceMapConsistencyError extends SourceMapError {
@@ -211,6 +263,22 @@ export class SourceMapUnavailableError extends SourceMapError {
 }
 
 export { Text_2 as Text }
+
+// @public
+export type WithMdxChildren<T> = T extends {
+    type: 'root';
+    children: Array<infer Child>;
+} ? Omit<T, 'children'> & {
+    children: Array<WithMdxChildren<Child> | MdxjsEsm | MdxFlowExpression | MdxJsxFlowElement>;
+} : T extends {
+    children: Array<infer Child>;
+} ? [Text_2] extends [Child] ? Omit<T, 'children'> & {
+    children: Array<WithMdxChildren<Child> | MdxTextExpression | MdxJsxTextElement>;
+} : [Paragraph] extends [Child] ? Omit<T, 'children'> & {
+    children: Array<WithMdxChildren<Child> | MdxFlowExpression | MdxJsxFlowElement>;
+} : Omit<T, 'children'> & {
+    children: Array<WithMdxChildren<Child>>;
+} : T;
 
 // (No @packageDocumentation comment for this package)
 

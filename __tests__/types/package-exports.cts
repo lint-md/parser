@@ -5,6 +5,10 @@ const doc = parser.parseMdWithSourceMap('# CommonJS');
 type HiddenSegment = parser.MarkdownSourceMapSegment;
 // @ts-expect-error segment implementation details are intentionally internal.
 type HiddenSegmentKind = parser.SourceMapSegmentKind;
+// @ts-expect-error MDX types are isolated to the @lint-md/parser/mdx entry.
+type HiddenMdxEsm = parser.MdxjsEsm;
+// @ts-expect-error MDX types are isolated to the @lint-md/parser/mdx entry.
+type HiddenMdxRoot = parser.PositionedMdxRoot;
 const raw: string = doc.sourceMap.getRaw(doc.ast.children[0]);
 const inlineCodeRaw: string = doc.sourceMap.getRaw(
   doc.ast.children[0] as parser.MarkdownInlineCodeNode,

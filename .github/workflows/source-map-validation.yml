@@ -11,6 +11,7 @@ on:
       - 'pnpm-workspace.yaml'
       - 'patches/**'
       - 'scripts/build.mjs'
+      - 'scripts/mdast-*.d.ts'
       - 'scripts/test-package.mjs'
   # lint-md core moves on its own. The weekly run catches breakage caused
   # by changes inside core, not by parser changes.

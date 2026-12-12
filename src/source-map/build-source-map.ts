@@ -2,10 +2,7 @@ import { fromMarkdown } from 'mdast-util-from-markdown';
 import type { Root } from 'mdast';
 import type {
   MarkdownCodeNode,
-  MarkdownDefinitionNode,
   MarkdownInlineCodeNode,
-  MarkdownLinkNode,
-  MarkdownNode,
   MarkdownTextNode,
   ParsedPoint,
   ParsedPosition,
@@ -405,10 +402,7 @@ export const parseWithSourceMap = (
   };
 
   const sourceMap: MarkdownSourceMap = {
-    getRaw(
-      node: MarkdownNode | MarkdownTextNode | MarkdownInlineCodeNode | MarkdownCodeNode
-      | MarkdownLinkNode | MarkdownDefinitionNode,
-    ): string {
+    getRaw(node: { type: string }): string {
       if (!owned.has(node as object)) {
         throw new SourceMapUnavailableError(
           'getRaw: the given node does not belong to this document; pass a '
@@ -619,7 +613,7 @@ export const parseWithSourceMap = (
     },
 
     getFieldSourceRange(
-      node: MarkdownLinkNode | MarkdownDefinitionNode,
+      node: { type: 'link' | 'definition'; url: string },
       field: 'url',
       valueStart: number,
       valueEnd: number,

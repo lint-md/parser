@@ -1,6 +1,6 @@
 import { getMdxParserExtensions } from '../mdx-config';
 import { parseWithSourceMap } from '../shared-core';
-import type { ParsedMdxDocument } from './types';
+import type { ParsedMdxDocument } from '../mdx-types';
 
 const mdxExtensions = getMdxParserExtensions();
 

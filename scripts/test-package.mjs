@@ -40,7 +40,10 @@ try {
       'utf8',
     ),
   );
-  assert.deepEqual(Object.keys(installedManifest.dependencies), ['@types/mdast', 'mdast-util-mdx']);
+  assert.deepEqual(
+    Object.keys(installedManifest.dependencies).sort(),
+    ['@types/estree-jsx', '@types/mdast'],
+  );
   assert.equal(installedManifest.license, 'MIT');
   assert.equal(installedManifest.homepage, 'https://github.com/lint-md/parser#readme');
   assert.deepEqual(installedManifest.repository, {
@@ -144,7 +147,7 @@ try {
       '  MarkdownTextDirective,',
       "} from '@lint-md/parser';",
       "import { parseMd, revertMdAstNode, stringifyMdAst } from '@lint-md/parser';",
-      "import { parseMdx } from '@lint-md/parser/mdx';",
+      "import { parseMdx, parseMdxWithSourceMap } from '@lint-md/parser/mdx';",
       '',
       'const markdown: string = revertMdAstNode(parseMd("# ESM"));',
       'const same: boolean = stringifyMdAst === revertMdAstNode;',
@@ -154,9 +157,42 @@ try {
       'function assertType<T>(_val: T): void {}',
       '',
       'const root = parseMd("# test");',
+      'const mdxDoc = parseMdxWithSourceMap(',
+      '  "export const name = \\"MDX\\"\\n\\n<Card title=\\"A  B\\" />\\n\\n[Hello {name}](https://example.com)\\n\\n{1 + 2}",',
+      ');',
       'const mdxRoot = parseMdx("<Card title=\\"A  B\\" />");',
-      'for (const child of mdxRoot.children) {',
-      '  if (child.type === "mdxjsEsm") assertType<string>(child.value);',
+      'assertType<string>(mdxDoc.sourceMap.getRaw(mdxDoc.ast));',
+      'for (const child of mdxDoc.ast.children) {',
+      '  if (child.type === "mdxjsEsm") {',
+      '    assertType<string>(child.value);',
+      '    assertType<string>(mdxDoc.sourceMap.getRaw(child));',
+      '    void child.data?.estree?.body;',
+      '  }',
+      '  if (child.type === "mdxJsxFlowElement") {',
+      '    assertType<string>(mdxDoc.sourceMap.getRaw(child));',
+      '  }',
+      '  if (child.type === "mdxFlowExpression") {',
+      '    assertType<string>(mdxDoc.sourceMap.getRaw(child));',
+      '  }',
+      '  if (child.type === "paragraph") {',
+      '    for (const inline of child.children) {',
+      '      if (inline.type === "mdxTextExpression") {',
+      '        assertType<string>(mdxDoc.sourceMap.getRaw(inline));',
+      '      }',
+      '      if (inline.type === "link") {',
+      '        assertType<number>(',
+      '          mdxDoc.sourceMap.getFieldSourceRange(inline, "url", 0, inline.url.length).start.offset,',
+      '        );',
+      '      }',
+      '    }',
+      '  }',
+      '}',
+      'void mdxRoot;',
+      'for (const child of root.children) {',
+      '  // @ts-expect-error parseMd() stays isolated even when /mdx is also imported.',
+      '  if (child.type === "mdxjsEsm") {',
+      '    void child;',
+      '  }',
       '}',
       '',
       'for (const child of root.children) {',
@@ -328,6 +364,148 @@ try {
   );
 
   run(join(projectRoot, 'node_modules/.bin/tsc'), ['-p', 'tsconfig.json']);
+
+  // Verify that importing only the default entry does not pull MDX node types
+  // or MDX mdast augmentations into pure Markdown consumers.
+  writeFileSync(
+    join(consumerRoot, 'markdown-only.mts'),
+    [
+      "import { parseMd } from '@lint-md/parser';",
+      '// @ts-expect-error MDX types are isolated to @lint-md/parser/mdx.',
+      "import type { MdxjsEsm } from '@lint-md/parser';",
+      '',
+      'const root = parseMd("# Markdown only");',
+      'for (const child of root.children) {',
+      '  // @ts-expect-error Default entry must not augment mdast with MDX nodes.',
+      '  if (child.type === "mdxjsEsm") {',
+      '    void child;',
+      '  }',
+      '}',
+      'type Unused = MdxjsEsm;',
+      'void (0 as unknown as Unused);',
+      '',
+    ].join('\n'),
+  );
+  writeFileSync(
+    join(consumerRoot, 'tsconfig.markdown-only.json'),
+    JSON.stringify(
+      {
+        compilerOptions: {
+          module: 'NodeNext',
+          moduleResolution: 'NodeNext',
+          noEmit: true,
+          skipLibCheck: false,
+          strict: true,
+          target: 'ES2020',
+        },
+        include: ['./markdown-only.mts'],
+      },
+      null,
+      2,
+    ),
+  );
+  run(join(projectRoot, 'node_modules/.bin/tsc'), ['-p', 'tsconfig.markdown-only.json']);
+
+  // Verify real coexistence with upstream mdast-util-mdx@2.0.1 under
+  // skipLibCheck: false (no TS2717 declaration-merging conflicts and no TS2322
+  // assignability regressions for estree / MDX node types).
+  run('pnpm', ['add', '--save-dev', 'mdast-util-mdx@2.0.1']);
+  writeFileSync(
+    join(consumerRoot, 'coexist.mts'),
+    [
+      "import { parseMdx, parseMdxWithSourceMap } from '@lint-md/parser/mdx';",
+      'import type {',
+      '  MdxFlowExpression as ParserMdxFlowExpression,',
+      '  MdxjsEsm as ParserMdxjsEsm,',
+      '  MdxJsxAttribute as ParserMdxJsxAttribute,',
+      '  MdxJsxAttributeValueExpression as ParserMdxJsxAttributeValueExpression,',
+      '  MdxJsxExpressionAttribute as ParserMdxJsxExpressionAttribute,',
+      '  MdxJsxFlowElement as ParserMdxJsxFlowElement,',
+      '  MdxJsxTextElement as ParserMdxJsxTextElement,',
+      '  MdxTextExpression as ParserMdxTextExpression,',
+      "} from '@lint-md/parser/mdx';",
+      'import type {',
+      '  MdxFlowExpression as UpstreamMdxFlowExpression,',
+      '  MdxjsEsm as UpstreamMdxjsEsm,',
+      '  MdxJsxAttribute as UpstreamMdxJsxAttribute,',
+      '  MdxJsxAttributeValueExpression as UpstreamMdxJsxAttributeValueExpression,',
+      '  MdxJsxExpressionAttribute as UpstreamMdxJsxExpressionAttribute,',
+      '  MdxJsxFlowElement as UpstreamMdxJsxFlowElement,',
+      '  MdxJsxTextElement as UpstreamMdxJsxTextElement,',
+      '  MdxTextExpression as UpstreamMdxTextExpression,',
+      "} from 'mdast-util-mdx';",
+      '',
+      'const root = parseMdx("export const x = 1\\n\\n<Card a={x} {...p}>hi {x}</Card>\\n\\n{x}");',
+      'for (const child of root.children) {',
+      '  if (child.type === "mdxjsEsm") {',
+      '    const p: ParserMdxjsEsm = child;',
+      '    const u: UpstreamMdxjsEsm = p;',
+      '    void u.data?.estree?.body;',
+      '  }',
+      '  if (child.type === "mdxFlowExpression") {',
+      '    const p: ParserMdxFlowExpression = child;',
+      '    const u: UpstreamMdxFlowExpression = p;',
+      '    void u.data?.estree?.body;',
+      '  }',
+      '  if (child.type === "mdxJsxFlowElement") {',
+      '    const p: ParserMdxJsxFlowElement = child;',
+      '    const u: UpstreamMdxJsxFlowElement = p;',
+      '    for (const attr of p.attributes) {',
+      '      if (attr.type === "mdxJsxAttribute") {',
+      '        const pa: ParserMdxJsxAttribute = attr;',
+      '        const ua: UpstreamMdxJsxAttribute = pa;',
+      '        if (pa.value && typeof pa.value === "object") {',
+      '          const pv: ParserMdxJsxAttributeValueExpression = pa.value;',
+      '          const uv: UpstreamMdxJsxAttributeValueExpression = pv;',
+      '          void uv.data?.estree?.body;',
+      '        }',
+      '        void ua;',
+      '      }',
+      '      else {',
+      '        const pe: ParserMdxJsxExpressionAttribute = attr;',
+      '        const ue: UpstreamMdxJsxExpressionAttribute = pe;',
+      '        void ue.data?.estree?.body;',
+      '      }',
+      '    }',
+      '    void u;',
+      '  }',
+      '  if (child.type === "paragraph") {',
+      '    for (const inline of child.children) {',
+      '      if (inline.type === "mdxTextExpression") {',
+      '        const p: ParserMdxTextExpression = inline;',
+      '        const u: UpstreamMdxTextExpression = p;',
+      '        void u.data?.estree?.body;',
+      '      }',
+      '      if (inline.type === "mdxJsxTextElement") {',
+      '        const p: ParserMdxJsxTextElement = inline;',
+      '        const u: UpstreamMdxJsxTextElement = p;',
+      '        void u;',
+      '      }',
+      '    }',
+      '  }',
+      '}',
+      '',
+    ].join('\n'),
+  );
+  writeFileSync(
+    join(consumerRoot, 'tsconfig.coexist.json'),
+    JSON.stringify(
+      {
+        compilerOptions: {
+          module: 'NodeNext',
+          moduleResolution: 'NodeNext',
+          noEmit: true,
+          skipLibCheck: false,
+          strict: true,
+          target: 'ES2020',
+        },
+        include: ['./coexist.mts'],
+      },
+      null,
+      2,
+    ),
+  );
+  run(join(projectRoot, 'node_modules/.bin/tsc'), ['-p', 'tsconfig.coexist.json']);
 } finally {
   rmSync(testRoot, { force: true, recursive: true });
 }

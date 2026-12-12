@@ -13,14 +13,6 @@ import { InlineCode } from 'mdast';
 import { Link } from 'mdast';
 import { ListItem } from 'mdast';
 import type { Literal } from 'mdast';
-import type { MdxFlowExpression } from 'mdast-util-mdx';
-import type { MdxjsEsm } from 'mdast-util-mdx';
-import type { MdxJsxAttribute } from 'mdast-util-mdx';
-import type { MdxJsxAttributeValueExpression } from 'mdast-util-mdx';
-import type { MdxJsxExpressionAttribute } from 'mdast-util-mdx';
-import type { MdxJsxFlowElement } from 'mdast-util-mdx';
-import type { MdxJsxTextElement } from 'mdast-util-mdx';
-import type { MdxTextExpression } from 'mdast-util-mdx';
 import type { Parent } from 'mdast';
 import type { PhrasingContent } from 'mdast';
 import type { Root } from 'mdast';
@@ -109,8 +101,13 @@ export type MarkdownRoot = Root;
 // @public
 export interface MarkdownSourceMap {
     getCodeSourceInfo(node: MarkdownCodeNode): CodeSourceInfo;
-    getFieldSourceRange(node: MarkdownLinkNode | MarkdownDefinitionNode, field: 'url', valueStart: number, valueEnd: number): ParsedPosition;
-    getRaw(node: MarkdownNode | MarkdownTextNode | MarkdownInlineCodeNode | MarkdownCodeNode | MarkdownLinkNode | MarkdownDefinitionNode): string;
+    getFieldSourceRange(node: {
+        type: 'link' | 'definition';
+        url: string;
+    }, field: 'url', valueStart: number, valueEnd: number): ParsedPosition;
+    getRaw(node: {
+        type: string;
+    }): string;
     getSourceRange(node: MarkdownTextNode | MarkdownInlineCodeNode | MarkdownCodeNode, valueStart: number, valueEnd: number): ParsedPosition;
     getValueSourceIndex(node: MarkdownTextNode | MarkdownInlineCodeNode | MarkdownCodeNode): MarkdownValueSourceIndex;
 }
@@ -130,22 +127,6 @@ export type MarkdownTextNode = Text_2;
 export interface MarkdownValueSourceIndex {
     sourceOffsetAt(valueIndex: number): number;
 }
-
-export { MdxFlowExpression }
-
-export { MdxjsEsm }
-
-export { MdxJsxAttribute }
-
-export { MdxJsxAttributeValueExpression }
-
-export { MdxJsxExpressionAttribute }
-
-export { MdxJsxFlowElement }
-
-export { MdxJsxTextElement }
-
-export { MdxTextExpression }
 
 // @public
 export interface ParsedMarkdownDocument {
@@ -187,9 +168,6 @@ export type PositionedMarkdownNode = Positioned<MarkdownNode>;
 
 // @public
 export type PositionedMarkdownRoot = Positioned<MarkdownRoot>;
-
-// @public
-export type PositionedMdxRoot = Positioned<MarkdownRoot>;
 
 // @public
 const revertMdAstNode: (node: MarkdownRoot) => string;
