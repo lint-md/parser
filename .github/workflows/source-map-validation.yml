@@ -13,6 +13,7 @@ on:
       - 'scripts/build.mjs'
       - 'scripts/mdast-*.d.ts'
       - 'scripts/test-package.mjs'
+      - 'tsconfig.json'
   # lint-md core moves on its own. The weekly run catches breakage caused
   # by changes inside core, not by parser changes.
   schedule:
