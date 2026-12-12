@@ -58,3 +58,7 @@ The split also duplicates bundled code across the two entries.
 
 Keep this PR as an experiment until consumers review the import change.
 Adopt it only if default entry load cost matters more than the added package size and API change.
+
+## Outcome
+
+Adopted and shipped in `v0.5.0` (#149): the default entry loads only the Markdown parser, and MDX consumers import from `@lint-md/parser/mdx`.

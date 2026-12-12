@@ -3,6 +3,9 @@ import { fromHtml } from 'hast-util-from-html';
 import { toHtml } from 'hast-util-to-html';
 import { toHast } from 'mdast-util-to-hast';
 import { parseMd } from '../../src/parse-md';
+import { parseMdWithSourceMap } from '../../src/source-map/build-source-map';
+import { SourceMapUnavailableError } from '../../src/source-map/errors';
+import type { MarkdownSourceMap } from '../../src/source-map/types';
 
 interface Example {
   markdown: string
@@ -44,6 +47,8 @@ const knownDifferences: Record<number, { reason: string; currentHtml: string }> 
   },
 };
 
+const virtualTabCodeExamples = new Set([5, 6, 7]);
+
 const blockElements = new Set([
   'address', 'article', 'aside', 'blockquote', 'div', 'dl', 'dt', 'dd', 'h1', 'h2',
   'h3', 'h4', 'h5', 'h6', 'hr', 'li', 'ol', 'p', 'pre', 'section', 'table', 'tbody',
@@ -82,9 +87,105 @@ function canonicalHtml(html: string): unknown {
   return visit(tree);
 }
 
+function assertBoundedRange(
+  range: { start: { offset: number }; end: { offset: number } },
+  sourceLength: number,
+): void {
+  expect(range.start.offset).toBeGreaterThanOrEqual(0);
+  expect(range.end.offset).toBeGreaterThanOrEqual(range.start.offset);
+  expect(range.end.offset).toBeLessThanOrEqual(sourceLength);
+}
+
+function assertSourceMapInvariants(
+  exampleNumber: number,
+  markdown: string,
+  root: any,
+  sourceMap: MarkdownSourceMap,
+): void {
+  const visit = (node: any): void => {
+    const raw = sourceMap.getRaw(node);
+    if (node.type !== 'text') {
+      expect(raw).toBe(markdown.slice(
+        node.position.start.offset,
+        node.position.end.offset,
+      ));
+    }
+
+    if (node.type === 'text' || node.type === 'inlineCode' || node.type === 'code') {
+      if (node.type === 'code' && virtualTabCodeExamples.has(exampleNumber)) {
+        // Code blocks containing virtual spaces expanded from partial tabs
+        // intentionally decline literal value mapping rather than fabricating offsets.
+        expect(() => sourceMap.getValueSourceIndex(node))
+          .toThrow(SourceMapUnavailableError);
+        expect(() => sourceMap.getSourceRange(node, 0, node.value.length))
+          .toThrow(SourceMapUnavailableError);
+      }
+      else {
+        const valueIndex = sourceMap.getValueSourceIndex(node);
+        const startOffset = valueIndex.sourceOffsetAt(0);
+        const endOffset = valueIndex.sourceOffsetAt(node.value.length);
+        expect(startOffset).toBeGreaterThanOrEqual(0);
+        expect(endOffset).toBeGreaterThanOrEqual(startOffset);
+        expect(endOffset).toBeLessThanOrEqual(markdown.length);
+
+        let prevStart = 0;
+        let prevEnd = 0;
+        for (let i = 0; i < node.value.length; i++) {
+          const range = sourceMap.getSourceRange(node, i, i + 1);
+          assertBoundedRange(range, markdown.length);
+          expect(range.start.offset).toBeGreaterThanOrEqual(prevStart);
+          expect(range.end.offset).toBeGreaterThanOrEqual(prevEnd);
+          if (node.type === 'code') {
+            expect(markdown.slice(range.start.offset, range.end.offset))
+              .toBe(node.value[i]);
+          }
+          prevStart = range.start.offset;
+          prevEnd = range.end.offset;
+        }
+      }
+
+      if (node.type === 'code') {
+        const info = sourceMap.getCodeSourceInfo(node);
+        if (info.kind === 'fenced') {
+          assertBoundedRange(info.openingFence, markdown.length);
+          expect(info.infoInsertPoint.offset)
+            .toBeGreaterThanOrEqual(info.openingFence.end.offset);
+          expect(info.infoInsertPoint.offset).toBeLessThanOrEqual(markdown.length);
+        }
+      }
+    }
+
+    if (node.type === 'definition') {
+      assertBoundedRange(
+        sourceMap.getFieldSourceRange(node, 'url', 0, node.url.length),
+        markdown.length,
+      );
+    }
+    else if (node.type === 'link') {
+      if (raw.startsWith('[')) {
+        assertBoundedRange(
+          sourceMap.getFieldSourceRange(node, 'url', 0, node.url.length),
+          markdown.length,
+        );
+      }
+      else {
+        expect(() => sourceMap.getFieldSourceRange(node, 'url', 0, 0))
+          .toThrow(SourceMapUnavailableError);
+      }
+    }
+
+    for (const child of node.children || []) visit(child);
+  };
+
+  visit(root);
+}
+
 function output(example: Example): unknown {
   const markdown = example.markdown.replace(/→/g, '\t');
   const ast = parseMd(markdown);
+  const mapped = parseMdWithSourceMap(markdown);
+  expect(mapped.ast).toEqual(ast);
+  assertSourceMapInvariants(example.number, markdown, mapped.ast, mapped.sourceMap);
   const html = toHtml(toHast(ast as unknown as Parameters<typeof toHast>[0], {
     allowDangerousHtml: true,
   }), {
