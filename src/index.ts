@@ -1,11 +1,11 @@
 export { parseMd, revertMdAstNode, revertMdAstNode as stringifyMdAst } from './parse-md';
-export { parseMdWithSourceMap } from './source-map/build-source-map';
 export {
+  parseMdWithSourceMap,
   SourceMapError,
   SourceMapConsistencyError,
   SourceMapUnavailableError,
   type SourceMapErrorCode,
-} from './source-map/errors';
+} from './shared-core';
 
 export * from './types';
 export type {

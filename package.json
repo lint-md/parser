@@ -60,6 +60,8 @@
   },
   "files": [
     "LICENSE",
+    "dist/lint-md-parser-core.cjs",
+    "dist/lint-md-parser-core.mjs",
     "dist/lint-md-parser.cjs",
     "dist/lint-md-parser.mjs",
     "dist/lint-md-parser.d.ts",
@@ -74,9 +76,9 @@
   ],
   "scripts": {
     "watch": "tsc -w",
-    "build": "rm -rf dist && pnpm run build:dist && pnpm run build:ts-declaration",
-    "build:dist": "esbuild src/index.ts --bundle --platform=node --format=cjs --outfile=dist/lint-md-parser.cjs --minify && esbuild src/index.ts --bundle --platform=node --format=esm --outfile=dist/lint-md-parser.mjs --minify && esbuild src/mdx.ts --bundle --platform=node --format=cjs --outfile=dist/lint-md-parser-mdx.cjs --minify && esbuild src/mdx.ts --bundle --platform=node --format=esm --outfile=dist/lint-md-parser-mdx.mjs --minify",
-    "build:ts-declaration": "tsc && api-extractor run --local --verbose && api-extractor run --local --verbose --config api-extractor.mdx.json && cp dist/lint-md-parser.d.ts dist/lint-md-parser.d.cts && cp dist/lint-md-parser.d.ts dist/lint-md-parser.d.mts && cp dist/lint-md-parser-mdx.d.ts dist/lint-md-parser-mdx.d.cts && cp dist/lint-md-parser-mdx.d.ts dist/lint-md-parser-mdx.d.mts && for f in dist/lint-md-parser.d.ts dist/lint-md-parser.d.cts dist/lint-md-parser.d.mts dist/lint-md-parser-mdx.d.ts dist/lint-md-parser-mdx.d.cts dist/lint-md-parser-mdx.d.mts; do cat scripts/mdast-augment.d.ts >> \"$f\"; done",
+    "build": "node scripts/build.mjs",
+    "build:dist": "node scripts/build.mjs --dist",
+    "build:ts-declaration": "node scripts/build.mjs --types",
     "lint": "eslint --ext js,jsx,ts,tsx ./src",
     "test": "pnpm run build && pnpm run test:built",
     "test:built": "jest && pnpm run test:source && pnpm run test:types && pnpm run test:package && pnpm run test:mdx3 && pnpm run test:bench-entry",

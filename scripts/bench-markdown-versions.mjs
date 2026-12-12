@@ -106,6 +106,61 @@ function entryFile(root, format, entry) {
   return path.resolve(root, 'dist', name);
 }
 
+function coreFile(root, format) {
+  return path.resolve(
+    root,
+    'dist',
+    `lint-md-parser-core.${format.name === 'esm' ? 'mjs' : 'cjs'}`,
+  );
+}
+
+function sumFileSizes(files) {
+  let bytes = 0;
+  let gzipBytes = 0;
+  for (const file of new Set(files)) {
+    if (!fs.existsSync(file)) continue;
+    const content = fs.readFileSync(file);
+    bytes += content.length;
+    gzipBytes += gzipSync(content).length;
+  }
+  return { bytes, gzipBytes };
+}
+
+function measureFormatBundles(root, format, entry, preloadDefault) {
+  const targetFile = entryFile(root, format, entry);
+  const defaultFile = entryFile(root, format, 'default');
+  const mdxFile = entryFile(root, format, 'mdx');
+  const sharedCore = coreFile(root, format);
+  const hasCore = fs.existsSync(sharedCore);
+
+  const entrySize = sumFileSizes([targetFile]);
+  const standaloneFiles = hasCore ? [targetFile, sharedCore] : [targetFile];
+  const standaloneSize = sumFileSizes(standaloneFiles);
+
+  let incrementalFiles;
+  if (preloadDefault) {
+    // When the default entry was already loaded, any shared core (or the
+    // default file itself in pre-split single-entry builds) is already cached.
+    incrementalFiles = targetFile === defaultFile ? [] : [targetFile];
+  }
+  else {
+    incrementalFiles = standaloneFiles;
+  }
+  const incrementalSize = sumFileSizes(incrementalFiles);
+  const totalSize = sumFileSizes([defaultFile, mdxFile, sharedCore]);
+
+  return {
+    entryBytes: entrySize.bytes,
+    entryGzipBytes: entrySize.gzipBytes,
+    standaloneBytes: standaloneSize.bytes,
+    standaloneGzipBytes: standaloneSize.gzipBytes,
+    incrementalBytes: incrementalSize.bytes,
+    incrementalGzipBytes: incrementalSize.gzipBytes,
+    totalBundleBytes: totalSize.bytes,
+    totalBundleGzipBytes: totalSize.gzipBytes,
+  };
+}
+
 function runSample(root, version, format, functionName, options) {
   const entry = options.mode === 'mdx'
     ? (version === 'baseline' ? options.baselineEntry : 'mdx')
@@ -150,14 +205,30 @@ function printResults(options) {
   const summary = {};
   for (const version of ['baseline', 'current']) {
     summary[version] = {};
+    let totalBundleBytes = 0;
+    let totalBundleGzipBytes = 0;
     for (const format of FORMATS) {
       const entry = options.mode === 'mdx'
         ? (version === 'baseline' ? options.baselineEntry : 'mdx')
         : 'default';
-      const file = entryFile(options[version], format, entry);
-      summary[version][`${format.name}Bytes`] = fs.statSync(file).size;
-      summary[version][`${format.name}GzipBytes`] = gzipSync(fs.readFileSync(file)).length;
+      const bundle = measureFormatBundles(
+        options[version],
+        format,
+        entry,
+        options.preloadDefault,
+      );
+      summary[version][`${format.name}Bundle`] = bundle;
+      summary[version][`${format.name}Bytes`] = options.preloadDefault
+        ? bundle.incrementalBytes
+        : bundle.standaloneBytes;
+      summary[version][`${format.name}GzipBytes`] = options.preloadDefault
+        ? bundle.incrementalGzipBytes
+        : bundle.standaloneGzipBytes;
+      totalBundleBytes += bundle.totalBundleBytes;
+      totalBundleGzipBytes += bundle.totalBundleGzipBytes;
     }
+    summary[version].totalBundleBytes = totalBundleBytes;
+    summary[version].totalBundleGzipBytes = totalBundleGzipBytes;
     for (const [key, rows] of Object.entries(samples[version])) {
       summary[version][key] = {};
       for (const field of Object.keys(rows[0]))
