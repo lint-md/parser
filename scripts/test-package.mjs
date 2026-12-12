@@ -40,7 +40,7 @@ try {
       'utf8',
     ),
   );
-  assert.deepEqual(Object.keys(installedManifest.dependencies), ['@types/mdast', 'mdast-util-mdx']);
+  assert.deepEqual(Object.keys(installedManifest.dependencies), ['@types/mdast']);
   assert.equal(installedManifest.license, 'MIT');
   assert.equal(installedManifest.homepage, 'https://github.com/lint-md/parser#readme');
   assert.deepEqual(installedManifest.repository, {
@@ -328,6 +328,47 @@ try {
   );
 
   run(join(projectRoot, 'node_modules/.bin/tsc'), ['-p', 'tsconfig.json']);
+
+  // Verify that importing only the default entry does not pull MDX node types
+  // or MDX mdast augmentations into pure Markdown consumers.
+  writeFileSync(
+    join(consumerRoot, 'markdown-only.mts'),
+    [
+      "import { parseMd } from '@lint-md/parser';",
+      '// @ts-expect-error MDX types are isolated to @lint-md/parser/mdx.',
+      "import type { MdxjsEsm } from '@lint-md/parser';",
+      '',
+      'const root = parseMd("# Markdown only");',
+      'for (const child of root.children) {',
+      '  // @ts-expect-error Default entry must not augment mdast with MDX nodes.',
+      '  if (child.type === "mdxjsEsm") {',
+      '    void child;',
+      '  }',
+      '}',
+      'type Unused = MdxjsEsm;',
+      'void (0 as unknown as Unused);',
+      '',
+    ].join('\n'),
+  );
+  writeFileSync(
+    join(consumerRoot, 'tsconfig.markdown-only.json'),
+    JSON.stringify(
+      {
+        compilerOptions: {
+          module: 'NodeNext',
+          moduleResolution: 'NodeNext',
+          noEmit: true,
+          skipLibCheck: false,
+          strict: true,
+          target: 'ES2020',
+        },
+        include: ['./markdown-only.mts'],
+      },
+      null,
+      2,
+    ),
+  );
+  run(join(projectRoot, 'node_modules/.bin/tsc'), ['-p', 'tsconfig.markdown-only.json']);
 } finally {
   rmSync(testRoot, { force: true, recursive: true });
 }

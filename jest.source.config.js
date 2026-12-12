@@ -17,6 +17,7 @@ module.exports = {
     '<rootDir>/src/**/*.ts',
     '!<rootDir>/src/**/*.d.ts',
     '!<rootDir>/src/types.ts',
+    '!<rootDir>/src/mdx-types.ts',
     '!<rootDir>/src/source-map/types.ts',
   ],
   coverageProvider: 'v8',

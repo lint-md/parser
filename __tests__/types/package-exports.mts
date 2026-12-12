@@ -21,6 +21,15 @@ import {
 import {
   parseMdx,
   parseMdxWithSourceMap,
+  type MdxEstreeData,
+  type MdxFlowExpression,
+  type MdxjsEsm,
+  type MdxJsxAttribute,
+  type MdxJsxAttributeValueExpression,
+  type MdxJsxExpressionAttribute,
+  type MdxJsxFlowElement,
+  type MdxJsxTextElement,
+  type MdxTextExpression,
   type ParsedMdxDocument,
   type PositionedMdxRoot,
 } from '@lint-md/parser/mdx';
@@ -31,6 +40,46 @@ const rootOffset: number = root.position.start.offset;
 const typedRoot: PositionedMarkdownRoot = root;
 const mdxRoot: PositionedMdxRoot = parseMdx('<Card title="Keep  spaces" />');
 const mdxDoc: ParsedMdxDocument = parseMdxWithSourceMap('{1 + 2}');
+
+for (const child of mdxRoot.children) {
+  if (child.type === 'mdxjsEsm') {
+    const esm: MdxjsEsm = child;
+    const estree: MdxEstreeData | undefined = esm.data;
+    void estree;
+  }
+  if (child.type === 'mdxJsxFlowElement') {
+    const flowEl: MdxJsxFlowElement = child;
+    for (const attr of flowEl.attributes) {
+      if (attr.type === 'mdxJsxAttribute') {
+        const named: MdxJsxAttribute = attr;
+        if (named.value && typeof named.value === 'object') {
+          const exprVal: MdxJsxAttributeValueExpression = named.value;
+          void exprVal;
+        }
+      }
+      else {
+        const spread: MdxJsxExpressionAttribute = attr;
+        void spread;
+      }
+    }
+  }
+  if (child.type === 'mdxFlowExpression') {
+    const flowExpr: MdxFlowExpression = child;
+    void flowExpr;
+  }
+  if (child.type === 'paragraph') {
+    for (const inline of child.children) {
+      if (inline.type === 'mdxJsxTextElement') {
+        const textEl: MdxJsxTextElement = inline;
+        void textEl;
+      }
+      if (inline.type === 'mdxTextExpression') {
+        const textExpr: MdxTextExpression = inline;
+        void textExpr;
+      }
+    }
+  }
+}
 
 const firstNode: PositionedMarkdownNode = root.children[0];
 const nodeOffset: number = firstNode.position.end.offset;

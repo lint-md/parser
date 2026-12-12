@@ -1,5 +1,5 @@
 import { createMdxProcessor } from './mdx-config';
-import type { PositionedMdxRoot } from './types';
+import type { PositionedMdxRoot } from './mdx-types';
 
 const mdxProcessor = createMdxProcessor();
 

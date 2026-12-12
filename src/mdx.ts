@@ -7,11 +7,11 @@ export {
   type SourceMapErrorCode,
 } from './shared-core';
 export * from './types';
+export * from './mdx-types';
 export type {
   CodeSourceInfo,
   FencedCodeSourceInfo,
   IndentedCodeSourceInfo,
   MarkdownSourceMap,
   MarkdownValueSourceIndex,
-  ParsedMdxDocument,
 } from './source-map/types';

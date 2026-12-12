@@ -13,14 +13,6 @@ import { InlineCode } from 'mdast';
 import { Link } from 'mdast';
 import { ListItem } from 'mdast';
 import type { Literal } from 'mdast';
-import type { MdxFlowExpression } from 'mdast-util-mdx';
-import type { MdxjsEsm } from 'mdast-util-mdx';
-import type { MdxJsxAttribute } from 'mdast-util-mdx';
-import type { MdxJsxAttributeValueExpression } from 'mdast-util-mdx';
-import type { MdxJsxExpressionAttribute } from 'mdast-util-mdx';
-import type { MdxJsxFlowElement } from 'mdast-util-mdx';
-import type { MdxJsxTextElement } from 'mdast-util-mdx';
-import type { MdxTextExpression } from 'mdast-util-mdx';
 import type { Parent } from 'mdast';
 import type { PhrasingContent } from 'mdast';
 import type { Root } from 'mdast';
@@ -131,21 +123,66 @@ export interface MarkdownValueSourceIndex {
     sourceOffsetAt(valueIndex: number): number;
 }
 
-export { MdxFlowExpression }
+// @public
+export interface MdxEstreeData {
+    [key: string]: unknown;
+    estree?: unknown;
+}
 
-export { MdxjsEsm }
+// @public
+export interface MdxFlowExpression extends Literal {
+    data?: MdxEstreeData | undefined;
+    type: 'mdxFlowExpression';
+}
 
-export { MdxJsxAttribute }
+// @public
+export interface MdxjsEsm extends Literal {
+    data?: MdxEstreeData | undefined;
+    type: 'mdxjsEsm';
+}
 
-export { MdxJsxAttributeValueExpression }
+// @public
+export interface MdxJsxAttribute {
+    data?: Literal['data'];
+    name: string;
+    position?: Literal['position'];
+    type: 'mdxJsxAttribute';
+    value?: MdxJsxAttributeValueExpression | string | null | undefined;
+}
 
-export { MdxJsxExpressionAttribute }
+// @public
+export interface MdxJsxAttributeValueExpression extends Literal {
+    data?: MdxEstreeData | undefined;
+    type: 'mdxJsxAttributeValueExpression';
+}
 
-export { MdxJsxFlowElement }
+// @public
+export interface MdxJsxExpressionAttribute extends Literal {
+    data?: MdxEstreeData | undefined;
+    type: 'mdxJsxExpressionAttribute';
+}
 
-export { MdxJsxTextElement }
+// @public
+export interface MdxJsxFlowElement extends Parent {
+    attributes: Array<MdxJsxAttribute | MdxJsxExpressionAttribute>;
+    children: Array<BlockContent | DefinitionContent>;
+    name: string | null;
+    type: 'mdxJsxFlowElement';
+}
 
-export { MdxTextExpression }
+// @public
+export interface MdxJsxTextElement extends Parent {
+    attributes: Array<MdxJsxAttribute | MdxJsxExpressionAttribute>;
+    children: PhrasingContent[];
+    name: string | null;
+    type: 'mdxJsxTextElement';
+}
+
+// @public
+export interface MdxTextExpression extends Literal {
+    data?: MdxEstreeData | undefined;
+    type: 'mdxTextExpression';
+}
 
 // @public
 export interface ParsedMdxDocument {
