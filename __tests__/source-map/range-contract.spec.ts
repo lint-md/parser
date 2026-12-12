@@ -43,13 +43,13 @@ describe('parseMdWithSourceMap: contract', () => {
   });
 
   test('getRaw throws RangeError for a node without a source position', () => {
-    const { ast, sourceMap } = parseMdWithSourceMap('hello');
+    const { sourceMap } = parseMdWithSourceMap('hello');
     const orphan = { type: 'text', value: 'x' } as any;
     expect(() => sourceMap.getRaw(orphan)).toThrow(RangeError);
   });
 
   test('getSourceRange throws RangeError for a foreign node', () => {
-    const { ast, sourceMap } = parseMdWithSourceMap('hello');
+    const { sourceMap } = parseMdWithSourceMap('hello');
     const foreign = { type: 'text', value: 'x', position: {} };
     expect(() => sourceMap.getSourceRange(foreign as any, 0, 1)).toThrow(
       RangeError,

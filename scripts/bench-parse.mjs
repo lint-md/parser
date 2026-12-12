@@ -39,7 +39,6 @@
 //   node scripts/bench-parse.mjs --sizes 262144 --shapes multiline-hmd,mixed-markdown
 import { build } from 'esbuild';
 import { spawnSync } from 'node:child_process';
-import { createRequire } from 'node:module';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import os from 'node:os';
