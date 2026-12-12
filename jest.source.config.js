@@ -27,4 +27,12 @@ module.exports = {
     'lcov',
     'json-summary',
   ],
+  coverageThreshold: {
+    global: {
+      statements: 85,
+      branches: 78,
+      functions: 88,
+      lines: 85,
+    },
+  },
 };

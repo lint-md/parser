@@ -7,9 +7,10 @@
     "declaration": true,
     "moduleResolution": "Bundler",
     "resolveJsonModule": true,
-    "types": ["jest", "node"],
+    "types": ["node"],
+    "esModuleInterop": true,
     "sourceMap": true,
-    "strictNullChecks": true,
+    "strict": true,
     "skipLibCheck": true
   },
   "include": ["src/**/*"]
