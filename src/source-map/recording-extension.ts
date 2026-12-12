@@ -85,7 +85,7 @@ interface FencedCodeRecording extends CodeValueRecording {
 
 const REPLACEMENT_CHARACTER = '�';
 
-const point = (d: { line: number; column: number; offset: number }): ParsedPoint => ({
+const point = (d: MicromarkPoint): ParsedPoint => ({
   line: d.line,
   column: d.column,
   offset: d.offset,
@@ -227,14 +227,25 @@ function skipIndentationColumns(
   return offset;
 }
 
+interface MicromarkPoint {
+  line: number
+  column: number
+  offset: number
+}
+
+interface MicromarkToken {
+  start: MicromarkPoint
+  end: MicromarkPoint
+}
+
 interface CompileContext {
   stack: Array<any>
   config: { canContainEols: string[] }
-  enter: (node: any, token: any) => void
-  exit: (token: any) => void
+  enter: (node: Record<string, unknown>, token: MicromarkToken) => void
+  exit: (token: MicromarkToken) => void
   getData: (key: string) => unknown
   setData: (key: string, value?: unknown) => void
-  sliceSerialize: (token: any) => string
+  sliceSerialize: (token: MicromarkToken) => string
   buffer: () => void
   resume: () => string
 }
@@ -287,7 +298,7 @@ export function recordingExtension(state: RecordingState) {
     return construct;
   };
 
-  const onenterdata = function (this: CompileContext, token: any) {
+  const onenterdata = function (this: CompileContext, token: MicromarkToken) {
     const node = this.stack[this.stack.length - 1];
     let tail = node.children[node.children.length - 1];
     if (!tail || tail.type !== 'text') {
@@ -305,7 +316,7 @@ export function recordingExtension(state: RecordingState) {
   // *value* sub-token, but the source span we must record is the whole
   // construct (backslash + escaped char, or `&`...`;`). Capture the outer
   // token's boundaries on enter so the value-exit can record the full range.
-  const onenterConstruct = function (this: CompileContext, token: any) {
+  const onenterConstruct = function (this: CompileContext, token: MicromarkToken) {
     if (pendingConstruct) {
       throw new Error('A source-map construct is already pending');
     }
@@ -318,7 +329,7 @@ export function recordingExtension(state: RecordingState) {
 
   const onexitdata = function (
     this: CompileContext,
-    token: any,
+    token: MicromarkToken,
     metadata: SegmentMetadata,
   ): string {
     const tail = this.stack.pop();
@@ -363,7 +374,7 @@ export function recordingExtension(state: RecordingState) {
     urlRecording.valueLength += valueLength;
   };
 
-  const onexitcharacterreferencevalue = function (this: CompileContext, token: any) {
+  const onexitcharacterreferencevalue = function (this: CompileContext, token: MicromarkToken) {
     const construct = takePendingConstruct();
     const data = this.sliceSerialize(token);
     const type = this.getData('characterReferenceType') as string | undefined;
@@ -405,7 +416,7 @@ export function recordingExtension(state: RecordingState) {
     return tail?.valueEnd ?? 0;
   };
 
-  const recordInlineCodeSegment = function (this: CompileContext, token: any) {
+  const recordInlineCodeSegment = function (this: CompileContext, token: MicromarkToken) {
     if (!inlineCodeSegments)
       return;
     const valueLength = this.sliceSerialize(token).length;
@@ -431,7 +442,7 @@ export function recordingExtension(state: RecordingState) {
   const recordCodeSegment = function (
     this: CompileContext,
     recording: CodeValueRecording | undefined,
-    token: any,
+    token: MicromarkToken,
   ) {
     if (!recording)
       return;
@@ -473,7 +484,7 @@ export function recordingExtension(state: RecordingState) {
     recording.valueLength += valueLength;
   };
 
-  const onexitlineending = function (this: CompileContext, token: any) {
+  const onexitlineending = function (this: CompileContext, token: MicromarkToken) {
     const lineEndingLength = this.sliceSerialize(token).length;
     if (pendingEmptyFencedCode) {
       const emptyOffset = token.start.offset + lineEndingLength;
@@ -518,7 +529,7 @@ export function recordingExtension(state: RecordingState) {
     }
   };
 
-  const onentercodetext = function (this: CompileContext, token: any) {
+  const onentercodetext = function (this: CompileContext, token: MicromarkToken) {
     if (inlineCodeSegments) {
       throw new Error('An inline code source map is already being recorded');
     }
@@ -527,7 +538,7 @@ export function recordingExtension(state: RecordingState) {
     inlineCodeSegments = [];
   };
 
-  const onentercodetextdata = function (this: CompileContext, token: any) {
+  const onentercodetextdata = function (this: CompileContext, token: MicromarkToken) {
     const node = this.stack[this.stack.length - 1];
     let tail = node.children[node.children.length - 1];
     if (!tail || tail.type !== 'text') {
@@ -538,7 +549,7 @@ export function recordingExtension(state: RecordingState) {
     this.stack.push(tail);
   };
 
-  const onexitcodetextdata = function (this: CompileContext, token: any) {
+  const onexitcodetextdata = function (this: CompileContext, token: MicromarkToken) {
     const tail = this.stack.pop();
     const slice = this.sliceSerialize(token);
     tail.value += slice;
@@ -546,7 +557,7 @@ export function recordingExtension(state: RecordingState) {
     recordInlineCodeSegment.call(this, token);
   };
 
-  const onexitcodetext = function (this: CompileContext, token: any) {
+  const onexitcodetext = function (this: CompileContext, token: MicromarkToken) {
     const rawValue = this.resume();
     const node = this.stack[this.stack.length - 1];
     const segments = inlineCodeSegments;
@@ -568,7 +579,7 @@ export function recordingExtension(state: RecordingState) {
     this.exit(token);
   };
 
-  const onentercodefenced = function (this: CompileContext, token: any) {
+  const onentercodefenced = function (this: CompileContext, token: MicromarkToken) {
     if (fencedCodeRecording) {
       throw new Error('A fenced code source map is already being recorded');
     }
@@ -591,7 +602,7 @@ export function recordingExtension(state: RecordingState) {
 
   const onentercodefencedfencesequence = function (
     this: CompileContext,
-    token: any,
+    token: MicromarkToken,
   ) {
     // The parser enters the opening fence sequence before it sets
     // `flowCodeInside`. So this is the only fence sequence seen while that flag
@@ -604,13 +615,13 @@ export function recordingExtension(state: RecordingState) {
 
   const onentercodefencedfence = function (
     this: CompileContext,
-    token: any,
+    token: MicromarkToken,
   ) {
     if (this.getData('flowCodeInside') && fencedCodeRecording)
       fencedCodeRecording.closingFenceStart = token.start.offset;
   };
 
-  const onexitcodefencedfence = function (this: CompileContext, token: any) {
+  const onexitcodefencedfence = function (this: CompileContext, token: MicromarkToken) {
     if (this.getData('flowCodeInside')) {
       if (fencedCodeRecording)
         fencedCodeRecording.sawClosingFence = true;
@@ -630,7 +641,7 @@ export function recordingExtension(state: RecordingState) {
 
   const onexitcodefencedfencesequence = function (
     this: CompileContext,
-    token: any,
+    token: MicromarkToken,
   ) {
     if (
       this.getData('flowCodeInside')
@@ -648,7 +659,7 @@ export function recordingExtension(state: RecordingState) {
     }
   };
 
-  const onexitcodeflowvalue = function (this: CompileContext, token: any) {
+  const onexitcodeflowvalue = function (this: CompileContext, token: MicromarkToken) {
     onexitdata.call(this, token, {
       sourceStart: token.start.offset,
       sourceEnd: token.end.offset,
@@ -660,7 +671,7 @@ export function recordingExtension(state: RecordingState) {
     recordCodeSegment.call(this, indentedCodeRecording, token);
   };
 
-  const onexitcodefenced = function (this: CompileContext, token: any) {
+  const onexitcodefenced = function (this: CompileContext, token: MicromarkToken) {
     const data = this.resume();
     const node = this.stack[this.stack.length - 1];
     if (!node || node.type !== 'code') {
@@ -708,7 +719,7 @@ export function recordingExtension(state: RecordingState) {
     this.exit(token);
   };
 
-  const onentercodeindented = function (this: CompileContext, token: any) {
+  const onentercodeindented = function (this: CompileContext, token: MicromarkToken) {
     if (indentedCodeRecording) {
       throw new Error('An indented code source map is already being recorded');
     }
@@ -721,7 +732,7 @@ export function recordingExtension(state: RecordingState) {
     };
   };
 
-  const onexitcodeindented = function (this: CompileContext, token: any) {
+  const onexitcodeindented = function (this: CompileContext, token: MicromarkToken) {
     const data = this.resume();
     const node = this.stack[this.stack.length - 1];
     if (!node || node.type !== 'code') {
@@ -747,7 +758,7 @@ export function recordingExtension(state: RecordingState) {
     this.exit(token);
   };
 
-  const onexitautolinkprotocol = function (this: CompileContext, token: any) {
+  const onexitautolinkprotocol = function (this: CompileContext, token: MicromarkToken) {
     onexitdata.call(this, token, {
       sourceStart: token.start.offset,
       sourceEnd: token.end.offset,
@@ -757,7 +768,7 @@ export function recordingExtension(state: RecordingState) {
     node.url = this.sliceSerialize(token);
   };
 
-  const onexitautolinkemail = function (this: CompileContext, token: any) {
+  const onexitautolinkemail = function (this: CompileContext, token: MicromarkToken) {
     onexitdata.call(this, token, {
       sourceStart: token.start.offset,
       sourceEnd: token.end.offset,
@@ -778,7 +789,7 @@ export function recordingExtension(state: RecordingState) {
     };
   };
 
-  const onexitUrlDestination = function (this: CompileContext, token: any) {
+  const onexitUrlDestination = function (this: CompileContext, token: MicromarkToken) {
     const url = this.resume();
     const node = this.stack[this.stack.length - 1];
     node.url = url;
@@ -796,7 +807,7 @@ export function recordingExtension(state: RecordingState) {
     }
   };
 
-  const onexitDestinationLiteral = function (this: CompileContext, token: any) {
+  const onexitDestinationLiteral = function (this: CompileContext, token: MicromarkToken) {
     const node = this.stack[this.stack.length - 1];
     if (
       (node.type === 'link' || node.type === 'definition')
@@ -811,7 +822,7 @@ export function recordingExtension(state: RecordingState) {
   // The parser emits no destination token for `[label]()`. The confirmed
   // resource token still gives us the accurate point immediately before its
   // closing `)`. Preserve the standard handler's `inReference` cleanup too.
-  const onexitresource = function (this: CompileContext, token: any) {
+  const onexitresource = function (this: CompileContext, token: MicromarkToken) {
     this.setData('inReference');
     const node = this.stack[this.stack.length - 1];
     if (
@@ -850,7 +861,7 @@ export function recordingExtension(state: RecordingState) {
       codeFlowValue: onexitcodeflowvalue,
       codeText: onexitcodetext,
       codeTextData: onexitcodetextdata,
-      data(this: CompileContext, token: any) {
+      data(this: CompileContext, token: MicromarkToken) {
         const metadata: SegmentMetadata = {
           sourceStart: token.start.offset,
           sourceEnd: token.end.offset,
@@ -859,7 +870,7 @@ export function recordingExtension(state: RecordingState) {
         const value = onexitdata.call(this, token, metadata);
         recordUrlSegment(metadata, value.length);
       },
-      characterEscapeValue(this: CompileContext, token: any) {
+      characterEscapeValue(this: CompileContext, token: MicromarkToken) {
         const construct = takePendingConstruct();
         const metadata: SegmentMetadata = {
           ...construct,
@@ -869,7 +880,7 @@ export function recordingExtension(state: RecordingState) {
         recordUrlSegment(metadata, value.length);
       },
       characterReferenceValue: onexitcharacterreferencevalue,
-      blockQuotePrefix(this: CompileContext, token: any) {
+      blockQuotePrefix(this: CompileContext, token: MicromarkToken) {
         lineIndentStart = token.end.offset;
       },
       lineEnding: onexitlineending,

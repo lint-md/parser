@@ -1,6 +1,8 @@
 import {
   parseMd,
   parseMdWithSourceMap,
+  revertMdAstNode,
+  stringifyMdAst,
   SourceMapConsistencyError,
   SourceMapUnavailableError,
 } from '../../src/index';
@@ -28,6 +30,8 @@ describe('TypeScript source entry points', () => {
     const ast = parseMd('# Heading');
     expect(ast.type).toBe('root');
     expect(ast.children[0].type).toBe('heading');
+    expect(stringifyMdAst).toBe(revertMdAstNode);
+    expect(revertMdAstNode(ast)).toBe('# Heading\n');
   });
 
   test('preserves positions and AST parity for quoted www URLs', () => {
