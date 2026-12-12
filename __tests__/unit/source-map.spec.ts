@@ -90,6 +90,15 @@ describe('TypeScript source entry points', () => {
       .toBe('a  b');
   });
 
+  test('maps escaped pipes inside GFM table inline code', () => {
+    const source = '| a |\n| - |\n| `x\\|y\\\\\\|z` |';
+    const { ast, sourceMap } = parseMdWithSourceMap(source);
+    const code = firstNode(ast, 'inlineCode');
+    expect(code.value).toBe('x|y\\\\|z');
+    expect(rawRange(source, sourceMap.getSourceRange(code, 1, 2))).toBe('\\|');
+    expect(rawRange(source, sourceMap.getSourceRange(code, 5, 6))).toBe('\\|');
+  });
+
   test('reports a fenced code opening and insert point', () => {
     const source = '```\ncode\n```';
     const { ast, sourceMap } = parseMdWithSourceMap(source);
