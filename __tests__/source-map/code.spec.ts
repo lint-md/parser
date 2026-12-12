@@ -1,4 +1,8 @@
-import { SourceMapConsistencyError, parseMdWithSourceMap } from '../helpers';
+import {
+  SourceMapConsistencyError,
+  SourceMapUnavailableError,
+  parseMdWithSourceMap,
+} from '../helpers';
 
 /** Collect matching nodes in document order. */
 function nodesOfType(root: any, type: string): any[] {
@@ -257,6 +261,21 @@ describe('parseMdWithSourceMap: code.value → raw source', () => {
     const point = sourceMap.getSourceRange(node, 0, 0);
     expect(point.start.offset).toBe(expectedOffset);
     expect(point.end.offset).toBe(expectedOffset);
+  });
+
+  test.each([
+    '>\t\tfoo\n',
+    '-\t\tfoo\n',
+    '- foo\n\n\t\tbar\n',
+  ])('declines literal code mapping when a partial tab expands into virtual spaces: %p', (md) => {
+    const { ast, sourceMap } = parseMdWithSourceMap(md);
+    const node = nodesOfType(ast, 'code')[0];
+    expect(() => sourceMap.getSourceRange(node, 0, node.value.length))
+      .toThrow(SourceMapUnavailableError);
+    expect(() => sourceMap.getValueSourceIndex(node))
+      .toThrow(SourceMapUnavailableError);
+    expect(sourceMap.getCodeSourceInfo(node)).toEqual({ kind: 'indented' });
+    expect(sourceMap.getRaw(node).length).toBeGreaterThan(0);
   });
 
   test('rejects a code value modified after parsing', () => {

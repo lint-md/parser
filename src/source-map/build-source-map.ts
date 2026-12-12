@@ -17,7 +17,7 @@ import {
   SourceMapUnavailableError,
 } from './errors';
 import { recordingExtension } from './recording-extension';
-import type { RecordedCodeSourceInfo } from './recording-extension';
+import type { RecordingState } from './recording-extension';
 import type {
   CodeSourceInfo,
   MarkdownSourceMap,
@@ -32,25 +32,6 @@ import type {
 // The replacements mirror the matching `mdast-util-from-markdown` AST behavior.
 // All other tokens use the standard handlers.
 const markdownExtensions = getParserExtensions();
-
-interface RecordingState {
-  /** Markdown source used for parser-confirmed indentation spans. */
-  source: string
-  /** node -> ordered, gap-free, non-overlapping segments. */
-  segments: WeakMap<object, MarkdownSourceMapSegment[]>
-  /** inlineCode node -> parser-recorded value segments. */
-  inlineCodeSegments: WeakMap<object, MarkdownSourceMapSegment[]>
-  /** code node -> parser-recorded value segments. */
-  codeSegments: WeakMap<object, MarkdownSourceMapSegment[]>
-  /** code node -> source point for an empty value. */
-  emptyCodeOffsets: WeakMap<object, number>
-  /** code node -> parser-recorded fenced / indented structure. */
-  codeSourceInfos: WeakMap<object, RecordedCodeSourceInfo>
-  /** link / definition node -> normalized URL segments. */
-  urlSegments: WeakMap<object, MarkdownSourceMapSegment[]>
-  /** link / definition node -> source point for an empty URL. */
-  emptyUrlOffsets: WeakMap<object, number>
-}
 
 interface TraversableNode {
   type: string
@@ -102,7 +83,7 @@ function computeLineStarts(md: string): number[] {
  * `md`, using the same line/column convention as micromark (columns count
  * UTF-16 code units, CRLF/CR/LF all end a line).
  */
-function pointAtOffset(lineStarts: number[], md: string, offset: number): ParsedPoint {
+function pointAtOffset(lineStarts: number[], offset: number): ParsedPoint {
   // Find the last line whose start is <= offset.
   let lo = 0;
   let hi = lineStarts.length - 1;
@@ -186,7 +167,6 @@ interface SegmentRangeOptions {
   requireContiguousSource?: boolean
   messages: RangeResolutionMessages
   lineStarts: number[]
-  source: string
 }
 
 const sourceRangeMessages: RangeResolutionMessages = {
@@ -277,10 +257,9 @@ function resolveSegmentRange(options: SegmentRangeOptions): ParsedPosition {
     requireContiguousSource,
     messages,
     lineStarts,
-    source,
   } = options;
   const pointRange = (offset: number): ParsedPosition => {
-    const point = pointAtOffset(lineStarts, source, offset);
+    const point = pointAtOffset(lineStarts, offset);
     return { start: point, end: point };
   };
 
@@ -315,23 +294,14 @@ function resolveSegmentRange(options: SegmentRangeOptions): ParsedPosition {
     endOffset = endSegment.sourceStart + (valueEnd - 1) + 1 - endSegment.valueStart;
 
   return {
-    start: pointAtOffset(lineStarts, source, startOffset),
-    end: pointAtOffset(lineStarts, source, endOffset),
+    start: pointAtOffset(lineStarts, startOffset),
+    end: pointAtOffset(lineStarts, endOffset),
   };
 }
 
 /**
- * Parse Markdown and additionally produce a sidecar source map that resolves
- * supported normalized-value fields back to the raw Markdown source.
- *
- * The AST is identical to {@link parseMd}. The current version maps
- * `text.value`, `inlineCode.value`, block `code.value`, and the `url` field
- * of `link` and `definition` nodes.
- *
- * @param md - Markdown text.
- * @returns The positioned AST plus a source map.
- *
- * @public
+ * Shared implementation for {@link parseMdWithSourceMap} and
+ * `parseMdxWithSourceMap`.
  */
 export const parseWithSourceMap = (
   md: string,
@@ -423,6 +393,15 @@ export const parseWithSourceMap = (
     if (node.type === 'inlineCode')
       return state.inlineCodeSegments.get(node);
     return state.codeSegments.get(node);
+  };
+
+  const getGapPrefix = (segs: MarkdownSourceMapSegment[]): number[] => {
+    let prefix = sourceGapPrefixes.get(segs);
+    if (!prefix) {
+      prefix = buildSourceGapPrefix(segs);
+      sourceGapPrefixes.set(segs, prefix);
+    }
+    return prefix;
   };
 
   const sourceMap: MarkdownSourceMap = {
@@ -603,18 +582,10 @@ export const parseWithSourceMap = (
         emptyOffset: node.type === 'code'
           ? state.emptyCodeOffsets.get(node)
           : undefined,
-        getSourceGapPrefix: () => {
-          let prefix = sourceGapPrefixes.get(segs);
-          if (!prefix) {
-            prefix = buildSourceGapPrefix(segs);
-            sourceGapPrefixes.set(segs, prefix);
-          }
-          return prefix;
-        },
+        getSourceGapPrefix: () => getGapPrefix(segs),
         requireContiguousSource: true,
         messages: sourceRangeMessages,
         lineStarts,
-        source: md,
       });
     },
 
@@ -640,10 +611,10 @@ export const parseWithSourceMap = (
       return {
         kind: 'fenced',
         openingFence: {
-          start: pointAtOffset(lineStarts, md, info.openingFenceStart),
-          end: pointAtOffset(lineStarts, md, info.openingFenceEnd),
+          start: pointAtOffset(lineStarts, info.openingFenceStart),
+          end: pointAtOffset(lineStarts, info.openingFenceEnd),
         },
-        infoInsertPoint: pointAtOffset(lineStarts, md, info.infoInsertPoint),
+        infoInsertPoint: pointAtOffset(lineStarts, info.infoInsertPoint),
       };
     },
 
@@ -688,9 +659,10 @@ export const parseWithSourceMap = (
         valueStart,
         valueEnd,
         emptyOffset: state.emptyUrlOffsets.get(node as object),
+        getSourceGapPrefix: () => getGapPrefix(segs),
+        requireContiguousSource: true,
         messages: fieldRangeMessages,
         lineStarts,
-        source: md,
       });
     },
   };
@@ -698,6 +670,18 @@ export const parseWithSourceMap = (
   return { ast, sourceMap };
 };
 
-/** Parse Markdown and map supported values to source positions. @public */
+/**
+ * Parse Markdown and additionally produce a sidecar source map that resolves
+ * supported normalized-value fields back to the raw Markdown source.
+ *
+ * The AST is identical to {@link parseMd}. The current version maps
+ * `text.value`, `inlineCode.value`, block `code.value`, and the `url` field
+ * of `link` and `definition` nodes.
+ *
+ * @param md - Markdown text.
+ * @returns The positioned AST plus a source map.
+ *
+ * @public
+ */
 export const parseMdWithSourceMap = (md: string): ParsedMarkdownDocument =>
   parseWithSourceMap(md, markdownExtensions);

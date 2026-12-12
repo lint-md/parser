@@ -4,7 +4,7 @@
 The package contains the official `spec.txt` data. Tests use the local package and make no network requests.
 The spec uses `→` for tabs. The test converts each marker to a tab before parsing.
 
-The test parses Markdown with `parseMd` and converts its AST to HTML.
+The test parses Markdown with `parseMd` and `parseMdWithSourceMap`, checks AST parity and source-map invariants, and converts the AST to HTML.
 It compares that HTML with the specification's expected HTML.
 The comparison parses both HTML strings as fragments.
 It ignores entity spelling, void tag spelling, one final newline, and space between block elements.

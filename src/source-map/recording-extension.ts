@@ -3,14 +3,23 @@ import { decodeNumericCharacterReference } from 'micromark-util-decode-numeric-c
 import type { ParsedPoint } from '../types';
 import type { MarkdownSourceMapSegment } from './types';
 
-interface RecordingState {
+/** @internal */
+export interface RecordingState {
+  /** Markdown source used for parser-confirmed indentation spans. */
   source: string
+  /** text node -> ordered, gap-free, non-overlapping segments. */
   segments: WeakMap<object, MarkdownSourceMapSegment[]>
+  /** inlineCode node -> parser-recorded value segments. */
   inlineCodeSegments: WeakMap<object, MarkdownSourceMapSegment[]>
+  /** code node -> parser-recorded value segments. */
   codeSegments: WeakMap<object, MarkdownSourceMapSegment[]>
+  /** code node -> source point for an empty value. */
   emptyCodeOffsets: WeakMap<object, number>
+  /** code node -> parser-recorded fenced / indented structure. */
   codeSourceInfos: WeakMap<object, RecordedCodeSourceInfo>
+  /** link / definition node -> normalized URL segments. */
   urlSegments: WeakMap<object, MarkdownSourceMapSegment[]>
+  /** link / definition node -> source point for an empty URL. */
   emptyUrlOffsets: WeakMap<object, number>
 }
 
@@ -421,11 +430,21 @@ export function recordingExtension(state: RecordingState) {
   ) {
     if (!recording)
       return;
-    const valueLength = this.sliceSerialize(token).length;
+    const serialized = this.sliceSerialize(token);
+    const valueLength = serialized.length;
     const sourceStart = token.start.offset;
     // A line-ending token can include the next container prefix in its bounds.
     // `sliceSerialize` excludes that prefix from the compiled value.
     const sourceEnd = sourceStart + valueLength;
+    // Partially consumed tabs expand into virtual spaces that do not exist
+    // verbatim in the raw source; refuse to fabricate a literal mapping.
+    if (
+      sourceEnd > token.end.offset
+      || state.source.slice(sourceStart, sourceEnd) !== serialized
+    ) {
+      recording.valueLength += valueLength;
+      return;
+    }
     const previous = recording.segments[recording.segments.length - 1];
     if (previous && previous.sourceEnd === sourceStart) {
       previous.valueEnd += valueLength;

@@ -4,12 +4,13 @@
 
 The source-map feature (`parseMdWithSourceMap`, `src/source-map/build-source-map.ts`)
 does **not** rely only on the public remark API. Its `recordingExtension`
-injects handlers into the `mdast-util-from-markdown` compile phase and reads
-undocumented internal compile context (see the comment block above
-`recordingExtension`). Because of this, some dependency upgrades are **parser
-behavior upgrades**, not routine bumps — an upstream change can silently rename a
-token handler, reshape the compile context, or drift entity-decoding semantics,
-and the type system will not catch it.
+(`src/source-map/recording-extension.ts`) injects handlers into the
+`mdast-util-from-markdown` compile phase and reads undocumented internal
+compile context (see the comment block above `recordingExtension`). Because of
+this, some dependency upgrades are **parser behavior upgrades**, not routine
+bumps — an upstream change can silently rename a token handler, reshape the
+compile context, or drift entity-decoding semantics, and the type system will
+not catch it.
 
 ### Parser-sensitive dependencies
 
@@ -17,6 +18,7 @@ Treat a version change to any of these as a parser behavior upgrade:
 
 - `mdast-util-from-markdown`
 - `mdast-util-gfm-autolink-literal`
+- `mdast-util-mdx`
 - `decode-named-character-reference`
 - `micromark-util-decode-numeric-character-reference`
 - `remark`
@@ -25,7 +27,9 @@ Treat a version change to any of these as a parser behavior upgrade:
 - `remark-frontmatter`
 - `remark-directive`
 - `remark-math`
+- `remark-mdx`
 - `micromark` and any transitive `micromark-*` package pulled in by the above
+- `pnpm-workspace.yaml` (`overrides` / `patchedDependencies`) and `patches/**`
 
 Note that several of these are pinned to exact versions on purpose (e.g.
 `mdast-util-from-markdown`, `decode-named-character-reference`,
@@ -39,7 +43,7 @@ Before merging any change that touches the versions above:
 - [ ] `pnpm test` — full Jest suite, including:
   - AST parity (`parseMd` deep-equals `parseMdWithSourceMap().ast`)
   - position parity (`__tests__/position.spec.ts`)
-  - source-map suites (`__tests__/source-map.spec.ts`, `__tests__/source-map/*`)
+  - source-map suites (`__tests__/source-map/*`, `__tests__/unit/*`)
   - roundtrip (`__tests__/roundtrip.spec.ts`)
   - CJS/ESM behavior (`__tests__/index.spec.ts`, `__tests__/parser-isolation-bundle.spec.ts`)
 - [ ] `pnpm run test:types` — type declarations still compile against the public API
