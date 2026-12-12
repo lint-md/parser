@@ -64,6 +64,23 @@ describe('test lint-md-parser', () => {
       ],
       'true',
     ],
+    [
+      'CJS shared error classes across default and mdx entries',
+      [
+        '-e',
+        "const md = require('@lint-md/parser'); const mdx = require('@lint-md/parser/mdx'); process.stdout.write(String(md.SourceMapError === mdx.SourceMapError && md.SourceMapConsistencyError === mdx.SourceMapConsistencyError && md.SourceMapUnavailableError === mdx.SourceMapUnavailableError))",
+      ],
+      'true',
+    ],
+    [
+      'ESM shared error classes across default and mdx entries',
+      [
+        '--input-type=module',
+        '-e',
+        "import * as md from '@lint-md/parser'; import * as mdx from '@lint-md/parser/mdx'; process.stdout.write(String(md.SourceMapError === mdx.SourceMapError && md.SourceMapConsistencyError === mdx.SourceMapConsistencyError && md.SourceMapUnavailableError === mdx.SourceMapUnavailableError))",
+      ],
+      'true',
+    ],
   ])('loads %s', (_name, args, expected) => {
     const output = execFileSync(process.execPath, args as string[], {
       cwd: path.resolve(__dirname, '..'),

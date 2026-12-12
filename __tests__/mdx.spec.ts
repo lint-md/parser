@@ -2,6 +2,7 @@ import {
   parseMd,
   parseMdx,
   parseMdxWithSourceMap,
+  SourceMapUnavailableError,
   MdxSourceMapUnavailableError,
 } from './helpers';
 
@@ -79,7 +80,8 @@ describe('MDX parsing', () => {
     expect(sourceMap.getRaw(jsx)).toBe(
       '<Card title="Keep  spaces" count={1 + 2}>Fix  body</Card>',
     );
-    expect(() => sourceMap.getRaw(jsx.attributes[0])).toThrow(MdxSourceMapUnavailableError);
+    expect(MdxSourceMapUnavailableError).toBe(SourceMapUnavailableError);
+    expect(() => sourceMap.getRaw(jsx.attributes[0])).toThrow(SourceMapUnavailableError);
   });
 
   test('keeps flow JSX and flow expressions outside Markdown text maps', () => {

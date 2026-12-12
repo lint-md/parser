@@ -5,7 +5,7 @@ export {
   SourceMapConsistencyError,
   SourceMapUnavailableError,
   type SourceMapErrorCode,
-} from './source-map/errors';
+} from './shared-core';
 export * from './types';
 export type {
   CodeSourceInfo,

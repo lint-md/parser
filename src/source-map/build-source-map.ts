@@ -31,7 +31,7 @@ import type {
 // Only replace the mdast handlers needed to record mapped values.
 // The replacements mirror the matching `mdast-util-from-markdown` AST behavior.
 // All other tokens use the standard handlers.
-const markdownExtensions = getParserExtensions();
+let markdownExtensions: ParserExtensions | undefined;
 
 interface TraversableNode {
   type: string
@@ -684,4 +684,4 @@ export const parseWithSourceMap = (
  * @public
  */
 export const parseMdWithSourceMap = (md: string): ParsedMarkdownDocument =>
-  parseWithSourceMap(md, markdownExtensions);
+  parseWithSourceMap(md, markdownExtensions ??= getParserExtensions());

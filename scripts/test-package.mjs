@@ -93,9 +93,16 @@ try {
 
   const cjsMdxResult = run('node', [
     '-e',
-    "const parser = require('@lint-md/parser/mdx'); const input = '<Card title=\"Keep\" />'; const doc = parser.parseMdxWithSourceMap(input); let code = ''; try { doc.sourceMap.getRaw(doc.ast.children[0].attributes[0]); } catch (error) { code = error.code; } process.stdout.write([parser.parseMdx(input).children[0].type, code].join(','))",
+    "const md = require('@lint-md/parser'); const parser = require('@lint-md/parser/mdx'); const input = '<Card title=\"Keep\" />'; const doc = parser.parseMdxWithSourceMap(input); let code = ''; let shared = false; try { doc.sourceMap.getRaw(doc.ast.children[0].attributes[0]); } catch (error) { code = error.code; shared = error instanceof md.SourceMapUnavailableError; } process.stdout.write([parser.parseMdx(input).children[0].type, code, shared].join(','))",
   ]);
-  assert.equal(cjsMdxResult, 'mdxJsxFlowElement,ERR_SOURCE_MAP_UNAVAILABLE');
+  assert.equal(cjsMdxResult, 'mdxJsxFlowElement,ERR_SOURCE_MAP_UNAVAILABLE,true');
+
+  const esmSharedErrorResult = run('node', [
+    '--input-type=module',
+    '-e',
+    "import { SourceMapUnavailableError } from '@lint-md/parser'; import { parseMdxWithSourceMap } from '@lint-md/parser/mdx'; const doc = parseMdxWithSourceMap('<Card title=\"Keep\" />'); let shared = false; try { doc.sourceMap.getRaw(doc.ast.children[0].attributes[0]); } catch (error) { shared = error instanceof SourceMapUnavailableError; } process.stdout.write(String(shared))",
+  ]);
+  assert.equal(esmSharedErrorResult, 'true');
 
   const esmStringifyResult = run('node', [
     '--input-type=module',

@@ -1,4 +1,4 @@
-import { createParserProcessor } from './remark-config';
+import { createParserProcessor } from './shared-core';
 import type { MarkdownRoot, PositionedMarkdownRoot } from './types';
 
 const depsLink = createParserProcessor();

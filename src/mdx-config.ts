@@ -1,5 +1,5 @@
 import remarkMdx from 'remark-mdx';
-import { createParserProcessor, getProcessorExtensions } from './remark-config';
+import { createParserProcessor, getProcessorExtensions } from './shared-core';
 
 /** Add MDX syntax only when a caller loads the MDX entry. */
 export const createMdxProcessor = (): ReturnType<typeof createParserProcessor> => {
