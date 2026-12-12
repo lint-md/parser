@@ -1,6 +1,7 @@
 import {
   SourceMapConsistencyError,
   SourceMapUnavailableError,
+  parseMd,
   parseMdWithSourceMap,
 } from '../helpers';
 
@@ -276,6 +277,26 @@ describe('parseMdWithSourceMap: code.value → raw source', () => {
       .toThrow(SourceMapUnavailableError);
     expect(sourceMap.getCodeSourceInfo(node)).toEqual({ kind: 'indented' });
     expect(sourceMap.getRaw(node).length).toBeGreaterThan(0);
+  });
+
+  test('declines literal mapping for fenced code with partial tab expansion while keeping fence info', () => {
+    const md = '  ```\n\tfoo\n  ```';
+    const plain = parseMd(md);
+    const { ast, sourceMap } = parseMdWithSourceMap(md);
+    expect(ast).toEqual(plain);
+    const node = nodesOfType(ast, 'code')[0];
+    expect(node.value).toBe('  foo');
+    expect(() => sourceMap.getSourceRange(node, 0, node.value.length))
+      .toThrow(SourceMapUnavailableError);
+    expect(() => sourceMap.getValueSourceIndex(node))
+      .toThrow(SourceMapUnavailableError);
+    const info = sourceMap.getCodeSourceInfo(node);
+    expect(info.kind).toBe('fenced');
+    if (info.kind !== 'fenced') throw new Error('Expected fenced code');
+    expect(md.slice(info.openingFence.start.offset, info.openingFence.end.offset))
+      .toBe('```');
+    expect(info.infoInsertPoint.offset).toBe(5);
+    expect(sourceMap.getRaw(node)).toBe('```\n\tfoo\n  ```');
   });
 
   test('rejects a code value modified after parsing', () => {

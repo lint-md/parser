@@ -47,6 +47,8 @@ const knownDifferences: Record<number, { reason: string; currentHtml: string }> 
   },
 };
 
+const virtualTabCodeExamples = new Set([5, 6, 7]);
+
 const blockElements = new Set([
   'address', 'article', 'aside', 'blockquote', 'div', 'dl', 'dt', 'dd', 'h1', 'h2',
   'h3', 'h4', 'h5', 'h6', 'hr', 'li', 'ol', 'p', 'pre', 'section', 'table', 'tbody',
@@ -95,27 +97,31 @@ function assertBoundedRange(
 }
 
 function assertSourceMapInvariants(
+  exampleNumber: number,
   markdown: string,
   root: any,
   sourceMap: MarkdownSourceMap,
 ): void {
   const visit = (node: any): void => {
     const raw = sourceMap.getRaw(node);
-    expect(raw.length).toBeLessThanOrEqual(markdown.length);
+    if (node.type !== 'text') {
+      expect(raw).toBe(markdown.slice(
+        node.position.start.offset,
+        node.position.end.offset,
+      ));
+    }
 
     if (node.type === 'text' || node.type === 'inlineCode' || node.type === 'code') {
-      let valueIndex: ReturnType<MarkdownSourceMap['getValueSourceIndex']> | undefined;
-      try {
-        valueIndex = sourceMap.getValueSourceIndex(node);
-      }
-      catch (error) {
+      if (node.type === 'code' && virtualTabCodeExamples.has(exampleNumber)) {
         // Code blocks containing virtual spaces expanded from partial tabs
         // intentionally decline literal value mapping rather than fabricating offsets.
-        expect(node.type).toBe('code');
-        expect(error).toBeInstanceOf(SourceMapUnavailableError);
+        expect(() => sourceMap.getValueSourceIndex(node))
+          .toThrow(SourceMapUnavailableError);
+        expect(() => sourceMap.getSourceRange(node, 0, node.value.length))
+          .toThrow(SourceMapUnavailableError);
       }
-
-      if (valueIndex) {
+      else {
+        const valueIndex = sourceMap.getValueSourceIndex(node);
         const startOffset = valueIndex.sourceOffsetAt(0);
         const endOffset = valueIndex.sourceOffsetAt(node.value.length);
         expect(startOffset).toBeGreaterThanOrEqual(0);
@@ -129,6 +135,10 @@ function assertSourceMapInvariants(
           assertBoundedRange(range, markdown.length);
           expect(range.start.offset).toBeGreaterThanOrEqual(prevStart);
           expect(range.end.offset).toBeGreaterThanOrEqual(prevEnd);
+          if (node.type === 'code') {
+            expect(markdown.slice(range.start.offset, range.end.offset))
+              .toBe(node.value[i]);
+          }
           prevStart = range.start.offset;
           prevEnd = range.end.offset;
         }
@@ -146,28 +156,21 @@ function assertSourceMapInvariants(
     }
 
     if (node.type === 'definition') {
-      if (node.url.length === 0) {
+      assertBoundedRange(
+        sourceMap.getFieldSourceRange(node, 'url', 0, node.url.length),
+        markdown.length,
+      );
+    }
+    else if (node.type === 'link') {
+      if (raw.startsWith('[')) {
         assertBoundedRange(
-          sourceMap.getFieldSourceRange(node, 'url', 0, 0),
+          sourceMap.getFieldSourceRange(node, 'url', 0, node.url.length),
           markdown.length,
         );
       }
       else {
-        assertBoundedRange(
-          sourceMap.getFieldSourceRange(node, 'url', 0, node.url.length),
-          markdown.length,
-        );
-      }
-    }
-    else if (node.type === 'link') {
-      try {
-        assertBoundedRange(
-          sourceMap.getFieldSourceRange(node, 'url', 0, node.url.length),
-          markdown.length,
-        );
-      }
-      catch (error) {
-        expect(error).toBeInstanceOf(SourceMapUnavailableError);
+        expect(() => sourceMap.getFieldSourceRange(node, 'url', 0, 0))
+          .toThrow(SourceMapUnavailableError);
       }
     }
 
@@ -182,7 +185,7 @@ function output(example: Example): unknown {
   const ast = parseMd(markdown);
   const mapped = parseMdWithSourceMap(markdown);
   expect(mapped.ast).toEqual(ast);
-  assertSourceMapInvariants(markdown, mapped.ast, mapped.sourceMap);
+  assertSourceMapInvariants(example.number, markdown, mapped.ast, mapped.sourceMap);
   const html = toHtml(toHast(ast as unknown as Parameters<typeof toHast>[0], {
     allowDangerousHtml: true,
   }), {

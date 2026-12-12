@@ -44,6 +44,8 @@ const CONSTRUCTS = [
   '    code\n',
   '\tcode\n',
   '> \tcode\n',
+  '>\t\tfoo\n',
+  '  ```\n\tfoo\n  ```',
   '- Foo\n\n\t  bar\n\t  baz',
   '[x](a\\(b\\)&amp;c)',
   '[x](<a&amp;b>)',
@@ -95,11 +97,33 @@ function expectBoundedRange(range: any, sourceLength: number): void {
   expect(range.end.offset).toBeLessThanOrEqual(sourceLength);
 }
 
+function hasLineTab(md: string, node: any): boolean {
+  const start = node.position.start.offset;
+  const lineStart = Math.max(
+    md.lastIndexOf('\n', start - 1),
+    md.lastIndexOf('\r', start - 1),
+  ) + 1;
+  return md.slice(lineStart, node.position.end.offset).includes('\t');
+}
+
 function checkValueMapping(
   sourceMap: any,
   node: any,
   md: string,
 ): void {
+  if (node.type === 'code' && hasLineTab(md, node)) {
+    try {
+      sourceMap.getValueSourceIndex(node);
+    }
+    catch (error) {
+      expect(error).toBeInstanceOf(SourceMapUnavailableError);
+      expect(() => sourceMap.getSourceRange(node, 0, node.value.length))
+        .toThrow(SourceMapUnavailableError);
+      expect(sourceMap.getCodeSourceInfo(node).kind).toMatch(/^(fenced|indented)$/);
+      return;
+    }
+  }
+
   const ranges: any[] = [];
   let previousStart = 0;
   let previousEnd = 0;
@@ -109,6 +133,10 @@ function checkValueMapping(
     expectBoundedRange(range, md.length);
     expect(range.start.offset).toBeGreaterThanOrEqual(previousStart);
     expect(range.end.offset).toBeGreaterThanOrEqual(previousEnd);
+    if (node.type === 'code') {
+      expect(md.slice(range.start.offset, range.end.offset))
+        .toBe(node.value[index]);
+    }
     previousStart = range.start.offset;
     previousEnd = range.end.offset;
     ranges.push(range);

@@ -63,6 +63,7 @@ interface PendingConstruct {
 interface CodeValueRecording {
   segments: MarkdownSourceMapSegment[]
   valueLength: number
+  hasUnmappableSegment: boolean
 }
 
 interface UrlRecording {
@@ -106,7 +107,11 @@ function sliceLiteralSegments(
     const sourceStart = segment.sourceStart + start - segment.valueStart;
     const sourceEnd = segment.sourceStart + end - segment.valueStart;
     const previous = result[result.length - 1];
-    if (previous && previous.sourceEnd === sourceStart) {
+    if (
+      previous
+      && previous.sourceEnd === sourceStart
+      && previous.valueEnd === start - valueStart
+    ) {
       previous.valueEnd = end - valueStart;
       previous.sourceEnd = sourceEnd;
     }
@@ -437,16 +442,22 @@ export function recordingExtension(state: RecordingState) {
     // `sliceSerialize` excludes that prefix from the compiled value.
     const sourceEnd = sourceStart + valueLength;
     // Partially consumed tabs expand into virtual spaces that do not exist
-    // verbatim in the raw source; refuse to fabricate a literal mapping.
+    // verbatim in the raw source; mark the block unmappable rather than
+    // fabricating a literal mapping.
     if (
       sourceEnd > token.end.offset
       || state.source.slice(sourceStart, sourceEnd) !== serialized
     ) {
+      recording.hasUnmappableSegment = true;
       recording.valueLength += valueLength;
       return;
     }
     const previous = recording.segments[recording.segments.length - 1];
-    if (previous && previous.sourceEnd === sourceStart) {
+    if (
+      previous
+      && previous.sourceEnd === sourceStart
+      && previous.valueEnd === recording.valueLength
+    ) {
       previous.valueEnd += valueLength;
       previous.sourceEnd = sourceEnd;
     }
@@ -565,6 +576,7 @@ export function recordingExtension(state: RecordingState) {
     fencedCodeRecording = {
       segments: [],
       valueLength: 0,
+      hasUnmappableSegment: false,
       emptyOffset: token.start.offset,
       sawOpeningLineEnding: false,
       sawContentAfterOpening: false,
@@ -662,11 +674,13 @@ export function recordingExtension(state: RecordingState) {
       throw new Error('Missing fenced code source-map recording');
     }
     const leadingLineEnding = /^(\r?\n|\r)/.exec(data)?.[0].length ?? 0;
-    const segments = sliceLiteralSegments(
-      recording.segments,
-      leadingLineEnding,
-      leadingLineEnding + value.length,
-    );
+    const segments = recording.hasUnmappableSegment
+      ? undefined
+      : sliceLiteralSegments(
+        recording.segments,
+        leadingLineEnding,
+        leadingLineEnding + value.length,
+      );
     if (segments) {
       state.codeSegments.set(node, segments);
       state.emptyCodeOffsets.set(node, recording.emptyOffset);
@@ -703,6 +717,7 @@ export function recordingExtension(state: RecordingState) {
     indentedCodeRecording = {
       segments: [],
       valueLength: 0,
+      hasUnmappableSegment: false,
     };
   };
 
@@ -719,11 +734,13 @@ export function recordingExtension(state: RecordingState) {
     if (!recording) {
       throw new Error('Missing indented code source-map recording');
     }
-    const segments = sliceLiteralSegments(
-      recording.segments,
-      0,
-      value.length,
-    );
+    const segments = recording.hasUnmappableSegment
+      ? undefined
+      : sliceLiteralSegments(
+        recording.segments,
+        0,
+        value.length,
+      );
     if (segments)
       state.codeSegments.set(node, segments);
     state.codeSourceInfos.set(node, { kind: 'indented' });
