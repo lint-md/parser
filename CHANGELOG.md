@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.0
+
+### Changed
+
+- MDX 节点类型仅从 `@lint-md/parser/mdx` 导出。默认入口不再导出这些类型。
+- MDX 类型不再全局扩展 `mdast`。`PositionedMdxRoot` 包含 MDX 子节点类型。
+- 默认入口和 MDX 入口共用 Markdown 核心产物，减少重复打包。
+- 启用 TypeScript 严格模式。升级 ESLint，并改用 flat config。
+
+### Fixed
+
+- 遇到无法逐字映射的虚拟 Tab 空格时，源码映射会拒绝返回错误范围。
+- MDX 节点可传入 `sourceMap.getRaw()` 和 `getFieldSourceRange()`。
+
+### Tests
+
+- 增加 CommonMark 规范一致性检查、源码覆盖率阈值和 Tab 映射回归测试。
+
 ## 0.5.1
 
 ### Fixed
