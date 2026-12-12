@@ -38,16 +38,24 @@ const root = parseMd('# ESM');
 const rootOffset: number = root.position.start.offset;
 const typedRoot: PositionedMarkdownRoot = root;
 const mdxRoot: PositionedMdxRoot = parseMdx('<Card title="Keep  spaces" />');
-const mdxDoc: ParsedMdxDocument = parseMdxWithSourceMap('{1 + 2}');
+const mdxDoc: ParsedMdxDocument = parseMdxWithSourceMap(
+  'export const name = "MDX"\n\n<Card>Hi</Card>\n\n[Hello {name}](https://example.com)\n\n{1 + 2}',
+);
+const mdxRootRaw: string = mdxDoc.sourceMap.getRaw(mdxDoc.ast);
+void mdxRootRaw;
 
-for (const child of mdxRoot.children) {
+for (const child of mdxDoc.ast.children) {
   if (child.type === 'mdxjsEsm') {
     const esm: MdxjsEsm = child;
     const estreeBody = esm.data?.estree?.body;
+    const esmRaw: string = mdxDoc.sourceMap.getRaw(child);
     void estreeBody;
+    void esmRaw;
   }
   if (child.type === 'mdxJsxFlowElement') {
     const flowEl: MdxJsxFlowElement = child;
+    const jsxRaw: string = mdxDoc.sourceMap.getRaw(child);
+    void jsxRaw;
     for (const attr of flowEl.attributes) {
       if (attr.type === 'mdxJsxAttribute') {
         const named: MdxJsxAttribute = attr;
@@ -64,17 +72,32 @@ for (const child of mdxRoot.children) {
   }
   if (child.type === 'mdxFlowExpression') {
     const flowExpr: MdxFlowExpression = child;
+    const exprRaw: string = mdxDoc.sourceMap.getRaw(child);
     void flowExpr;
+    void exprRaw;
   }
   if (child.type === 'paragraph') {
     for (const inline of child.children) {
       if (inline.type === 'mdxJsxTextElement') {
         const textEl: MdxJsxTextElement = inline;
+        const textElRaw: string = mdxDoc.sourceMap.getRaw(inline);
         void textEl;
+        void textElRaw;
       }
       if (inline.type === 'mdxTextExpression') {
         const textExpr: MdxTextExpression = inline;
+        const textExprRaw: string = mdxDoc.sourceMap.getRaw(inline);
         void textExpr;
+        void textExprRaw;
+      }
+      if (inline.type === 'link') {
+        const mdxLinkUrlRange = mdxDoc.sourceMap.getFieldSourceRange(
+          inline,
+          'url',
+          0,
+          inline.url.length,
+        );
+        void mdxLinkUrlRange;
       }
     }
   }

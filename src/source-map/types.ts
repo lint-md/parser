@@ -1,9 +1,6 @@
 import type {
   MarkdownCodeNode,
-  MarkdownDefinitionNode,
   MarkdownInlineCodeNode,
-  MarkdownLinkNode,
-  MarkdownNode,
   MarkdownTextNode,
   ParsedPoint,
   ParsedPosition,
@@ -148,10 +145,7 @@ export interface MarkdownSourceMap {
    * @param node - A node from the document this map was built for.
    * @returns The raw Markdown that produced `node`.
    */
-  getRaw(
-    node: MarkdownNode | MarkdownTextNode | MarkdownInlineCodeNode | MarkdownCodeNode
-    | MarkdownLinkNode | MarkdownDefinitionNode,
-  ): string
+  getRaw(node: { type: string }): string
 
   /**
    * Maps a half-open range of a supported node's normalized `value` back to
@@ -221,7 +215,7 @@ export interface MarkdownSourceMap {
    * throws {@link SourceMapConsistencyError}.
    */
   getFieldSourceRange(
-    node: MarkdownLinkNode | MarkdownDefinitionNode,
+    node: { type: 'link' | 'definition'; url: string },
     field: 'url',
     valueStart: number,
     valueEnd: number,

@@ -103,8 +103,13 @@ export type MarkdownRoot = Root;
 // @public
 export interface MarkdownSourceMap {
     getCodeSourceInfo(node: MarkdownCodeNode): CodeSourceInfo;
-    getFieldSourceRange(node: MarkdownLinkNode | MarkdownDefinitionNode, field: 'url', valueStart: number, valueEnd: number): ParsedPosition;
-    getRaw(node: MarkdownNode | MarkdownTextNode | MarkdownInlineCodeNode | MarkdownCodeNode | MarkdownLinkNode | MarkdownDefinitionNode): string;
+    getFieldSourceRange(node: {
+        type: 'link' | 'definition';
+        url: string;
+    }, field: 'url', valueStart: number, valueEnd: number): ParsedPosition;
+    getRaw(node: {
+        type: string;
+    }): string;
     getSourceRange(node: MarkdownTextNode | MarkdownInlineCodeNode | MarkdownCodeNode, valueStart: number, valueEnd: number): ParsedPosition;
     getValueSourceIndex(node: MarkdownTextNode | MarkdownInlineCodeNode | MarkdownCodeNode): MarkdownValueSourceIndex;
 }
