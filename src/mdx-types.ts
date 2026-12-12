@@ -1,24 +1,14 @@
+import type { Program } from 'estree-jsx';
 import type {
   BlockContent,
   DefinitionContent,
   Literal,
-  Parent,
+  Paragraph,
   PhrasingContent,
+  Text,
 } from 'mdast';
 import type { MarkdownRoot, Positioned } from './types';
 import type { MarkdownSourceMap } from './source-map/types';
-
-/**
- * Optional ESTree payload attached by the MDX parser.
- *
- * @public
- */
-export interface MdxEstreeData {
-  /** Parsed ESTree Program node attached by the MDX parser, when present. */
-  estree?: unknown
-  /** Additional ecosystem-specific node metadata. */
-  [key: string]: unknown
-}
 
 /**
  * MDX expression node occurring in flow (block) position.
@@ -29,7 +19,10 @@ export interface MdxFlowExpression extends Literal {
   /** Node type. */
   type: 'mdxFlowExpression'
   /** Optional ESTree payload attached by the MDX parser. */
-  data?: MdxEstreeData | undefined
+  data?: ({
+    /** Program node from estree. */
+    estree?: Program | null | undefined
+  } & Literal['data']) | undefined
 }
 
 /**
@@ -41,7 +34,10 @@ export interface MdxTextExpression extends Literal {
   /** Node type. */
   type: 'mdxTextExpression'
   /** Optional ESTree payload attached by the MDX parser. */
-  data?: MdxEstreeData | undefined
+  data?: ({
+    /** Program node from estree. */
+    estree?: Program | null | undefined
+  } & Literal['data']) | undefined
 }
 
 /**
@@ -53,7 +49,10 @@ export interface MdxjsEsm extends Literal {
   /** Node type. */
   type: 'mdxjsEsm'
   /** Optional ESTree payload attached by the MDX parser. */
-  data?: MdxEstreeData | undefined
+  data?: ({
+    /** Program node from estree. */
+    estree?: Program | null | undefined
+  } & Literal['data']) | undefined
 }
 
 /**
@@ -65,7 +64,10 @@ export interface MdxJsxAttributeValueExpression extends Literal {
   /** Node type. */
   type: 'mdxJsxAttributeValueExpression'
   /** Optional ESTree payload attached by the MDX parser. */
-  data?: MdxEstreeData | undefined
+  data?: ({
+    /** Program node from estree. */
+    estree?: Program | null | undefined
+  } & Literal['data']) | undefined
 }
 
 /**
@@ -77,7 +79,10 @@ export interface MdxJsxExpressionAttribute extends Literal {
   /** Node type. */
   type: 'mdxJsxExpressionAttribute'
   /** Optional ESTree payload attached by the MDX parser. */
-  data?: MdxEstreeData | undefined
+  data?: ({
+    /** Program node from estree. */
+    estree?: Program | null | undefined
+  } & Literal['data']) | undefined
 }
 
 /**
@@ -99,19 +104,51 @@ export interface MdxJsxAttribute {
 }
 
 /**
+ * Recursively augments Markdown container nodes with MDX child variants
+ * without globally augmenting `mdast`.
+ *
+ * @public
+ */
+export type WithMdxChildren<T> = T extends { type: 'root'; children: Array<infer Child> }
+  ? Omit<T, 'children'> & {
+    children: Array<WithMdxChildren<Child> | MdxjsEsm | MdxFlowExpression | MdxJsxFlowElement>
+  }
+  : T extends { children: Array<infer Child> }
+    ? [Text] extends [Child]
+        ? Omit<T, 'children'> & {
+          children: Array<WithMdxChildren<Child> | MdxTextExpression | MdxJsxTextElement>
+        }
+        : [Paragraph] extends [Child]
+            ? Omit<T, 'children'> & {
+              children: Array<WithMdxChildren<Child> | MdxFlowExpression | MdxJsxFlowElement>
+            }
+            : Omit<T, 'children'> & {
+              children: Array<WithMdxChildren<Child>>
+            }
+    : T;
+
+/**
  * MDX JSX element node occurring in flow (block) position.
  *
  * @public
  */
-export interface MdxJsxFlowElement extends Parent {
+export interface MdxJsxFlowElement {
   /** Node type. */
   type: 'mdxJsxFlowElement'
   /** Element tag name, or `null` for JSX fragments. */
   name: string | null
   /** Element attributes and spread expression attributes. */
   attributes: Array<MdxJsxAttribute | MdxJsxExpressionAttribute>
-  /** Block and definition child nodes. */
-  children: Array<BlockContent | DefinitionContent>
+  /** Block, definition, and nested MDX flow child nodes. */
+  children: Array<
+    WithMdxChildren<BlockContent | DefinitionContent>
+    | MdxFlowExpression
+    | MdxJsxFlowElement
+  >
+  /** Optional unist data payload. */
+  data?: Literal['data']
+  /** Optional source position. */
+  position?: Literal['position']
 }
 
 /**
@@ -119,23 +156,32 @@ export interface MdxJsxFlowElement extends Parent {
  *
  * @public
  */
-export interface MdxJsxTextElement extends Parent {
+export interface MdxJsxTextElement {
   /** Node type. */
   type: 'mdxJsxTextElement'
   /** Element tag name, or `null` for JSX fragments. */
   name: string | null
   /** Element attributes and spread expression attributes. */
   attributes: Array<MdxJsxAttribute | MdxJsxExpressionAttribute>
-  /** Phrasing child nodes. */
-  children: PhrasingContent[]
+  /** Phrasing and nested MDX inline child nodes. */
+  children: Array<
+    WithMdxChildren<PhrasingContent>
+    | MdxTextExpression
+    | MdxJsxTextElement
+  >
+  /** Optional unist data payload. */
+  data?: Literal['data']
+  /** Optional source position. */
+  position?: Literal['position']
 }
 
 /**
- * The MDX root includes ESM, JSX, expressions, and Markdown nodes.
+ * The MDX root includes ESM, JSX, expressions, and Markdown nodes with
+ * non-optional `position` on every tree node, without globally augmenting `mdast`.
  *
  * @public
  */
-export type PositionedMdxRoot = Positioned<MarkdownRoot>;
+export type PositionedMdxRoot = Positioned<WithMdxChildren<MarkdownRoot>>;
 
 /**
  * Result of {@link parseMdxWithSourceMap}.

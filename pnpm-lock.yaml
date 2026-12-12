@@ -14,6 +14,9 @@ importers:
 
   .:
     dependencies:
+      '@types/estree-jsx':
+        specifier: ^1.0.5
+        version: 1.0.5
       '@types/mdast':
         specifier: ^3.0.15
         version: 3.0.15

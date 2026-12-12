@@ -21,7 +21,6 @@ import {
 import {
   parseMdx,
   parseMdxWithSourceMap,
-  type MdxEstreeData,
   type MdxFlowExpression,
   type MdxjsEsm,
   type MdxJsxAttribute,
@@ -44,8 +43,8 @@ const mdxDoc: ParsedMdxDocument = parseMdxWithSourceMap('{1 + 2}');
 for (const child of mdxRoot.children) {
   if (child.type === 'mdxjsEsm') {
     const esm: MdxjsEsm = child;
-    const estree: MdxEstreeData | undefined = esm.data;
-    void estree;
+    const estreeBody = esm.data?.estree?.body;
+    void estreeBody;
   }
   if (child.type === 'mdxJsxFlowElement') {
     const flowEl: MdxJsxFlowElement = child;

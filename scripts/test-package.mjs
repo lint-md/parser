@@ -40,7 +40,10 @@ try {
       'utf8',
     ),
   );
-  assert.deepEqual(Object.keys(installedManifest.dependencies), ['@types/mdast']);
+  assert.deepEqual(
+    Object.keys(installedManifest.dependencies).sort(),
+    ['@types/estree-jsx', '@types/mdast'],
+  );
   assert.equal(installedManifest.license, 'MIT');
   assert.equal(installedManifest.homepage, 'https://github.com/lint-md/parser#readme');
   assert.deepEqual(installedManifest.repository, {
@@ -156,7 +159,16 @@ try {
       'const root = parseMd("# test");',
       'const mdxRoot = parseMdx("<Card title=\\"A  B\\" />");',
       'for (const child of mdxRoot.children) {',
-      '  if (child.type === "mdxjsEsm") assertType<string>(child.value);',
+      '  if (child.type === "mdxjsEsm") {',
+      '    assertType<string>(child.value);',
+      '    void child.data?.estree?.body;',
+      '  }',
+      '}',
+      'for (const child of root.children) {',
+      '  // @ts-expect-error parseMd() stays isolated even when /mdx is also imported.',
+      '  if (child.type === "mdxjsEsm") {',
+      '    void child;',
+      '  }',
       '}',
       '',
       'for (const child of root.children) {',
@@ -369,6 +381,107 @@ try {
     ),
   );
   run(join(projectRoot, 'node_modules/.bin/tsc'), ['-p', 'tsconfig.markdown-only.json']);
+
+  // Verify real coexistence with upstream mdast-util-mdx@2.0.1 under
+  // skipLibCheck: false (no TS2717 declaration-merging conflicts and no TS2322
+  // assignability regressions for estree / MDX node types).
+  run('pnpm', ['add', '--save-dev', 'mdast-util-mdx@2.0.1']);
+  writeFileSync(
+    join(consumerRoot, 'coexist.mts'),
+    [
+      "import { parseMdx } from '@lint-md/parser/mdx';",
+      'import type {',
+      '  MdxFlowExpression as ParserMdxFlowExpression,',
+      '  MdxjsEsm as ParserMdxjsEsm,',
+      '  MdxJsxAttribute as ParserMdxJsxAttribute,',
+      '  MdxJsxAttributeValueExpression as ParserMdxJsxAttributeValueExpression,',
+      '  MdxJsxExpressionAttribute as ParserMdxJsxExpressionAttribute,',
+      '  MdxJsxFlowElement as ParserMdxJsxFlowElement,',
+      '  MdxJsxTextElement as ParserMdxJsxTextElement,',
+      '  MdxTextExpression as ParserMdxTextExpression,',
+      "} from '@lint-md/parser/mdx';",
+      'import type {',
+      '  MdxFlowExpression as UpstreamMdxFlowExpression,',
+      '  MdxjsEsm as UpstreamMdxjsEsm,',
+      '  MdxJsxAttribute as UpstreamMdxJsxAttribute,',
+      '  MdxJsxAttributeValueExpression as UpstreamMdxJsxAttributeValueExpression,',
+      '  MdxJsxExpressionAttribute as UpstreamMdxJsxExpressionAttribute,',
+      '  MdxJsxFlowElement as UpstreamMdxJsxFlowElement,',
+      '  MdxJsxTextElement as UpstreamMdxJsxTextElement,',
+      '  MdxTextExpression as UpstreamMdxTextExpression,',
+      "} from 'mdast-util-mdx';",
+      '',
+      'const root = parseMdx("export const x = 1\\n\\n<Card a={x} {...p}>hi {x}</Card>\\n\\n{x}");',
+      'for (const child of root.children) {',
+      '  if (child.type === "mdxjsEsm") {',
+      '    const p: ParserMdxjsEsm = child;',
+      '    const u: UpstreamMdxjsEsm = p;',
+      '    void u.data?.estree?.body;',
+      '  }',
+      '  if (child.type === "mdxFlowExpression") {',
+      '    const p: ParserMdxFlowExpression = child;',
+      '    const u: UpstreamMdxFlowExpression = p;',
+      '    void u.data?.estree?.body;',
+      '  }',
+      '  if (child.type === "mdxJsxFlowElement") {',
+      '    const p: ParserMdxJsxFlowElement = child;',
+      '    const u: UpstreamMdxJsxFlowElement = p;',
+      '    for (const attr of p.attributes) {',
+      '      if (attr.type === "mdxJsxAttribute") {',
+      '        const pa: ParserMdxJsxAttribute = attr;',
+      '        const ua: UpstreamMdxJsxAttribute = pa;',
+      '        if (pa.value && typeof pa.value === "object") {',
+      '          const pv: ParserMdxJsxAttributeValueExpression = pa.value;',
+      '          const uv: UpstreamMdxJsxAttributeValueExpression = pv;',
+      '          void uv.data?.estree?.body;',
+      '        }',
+      '        void ua;',
+      '      }',
+      '      else {',
+      '        const pe: ParserMdxJsxExpressionAttribute = attr;',
+      '        const ue: UpstreamMdxJsxExpressionAttribute = pe;',
+      '        void ue.data?.estree?.body;',
+      '      }',
+      '    }',
+      '    void u;',
+      '  }',
+      '  if (child.type === "paragraph") {',
+      '    for (const inline of child.children) {',
+      '      if (inline.type === "mdxTextExpression") {',
+      '        const p: ParserMdxTextExpression = inline;',
+      '        const u: UpstreamMdxTextExpression = p;',
+      '        void u.data?.estree?.body;',
+      '      }',
+      '      if (inline.type === "mdxJsxTextElement") {',
+      '        const p: ParserMdxJsxTextElement = inline;',
+      '        const u: UpstreamMdxJsxTextElement = p;',
+      '        void u;',
+      '      }',
+      '    }',
+      '  }',
+      '}',
+      '',
+    ].join('\n'),
+  );
+  writeFileSync(
+    join(consumerRoot, 'tsconfig.coexist.json'),
+    JSON.stringify(
+      {
+        compilerOptions: {
+          module: 'NodeNext',
+          moduleResolution: 'NodeNext',
+          noEmit: true,
+          skipLibCheck: false,
+          strict: true,
+          target: 'ES2020',
+        },
+        include: ['./coexist.mts'],
+      },
+      null,
+      2,
+    ),
+  );
+  run(join(projectRoot, 'node_modules/.bin/tsc'), ['-p', 'tsconfig.coexist.json']);
 } finally {
   rmSync(testRoot, { force: true, recursive: true });
 }
