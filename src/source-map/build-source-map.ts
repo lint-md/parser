@@ -36,6 +36,7 @@ interface TraversableNode {
   children?: TraversableNode[]
   value?: unknown
   url?: unknown
+  checked?: unknown
 }
 
 function hasStringField<Field extends 'value' | 'url'>(
@@ -144,6 +145,45 @@ function buildSourceGapPrefix(segs: MarkdownSourceMapSegment[]): number[] {
     );
   }
   return prefix;
+}
+
+/**
+ * Realign the segments of the first text node in a GFM task list item.
+ *
+ * `mdast-util-gfm-task-list-item` removes the whitespace after `[ ]` / `[x]`
+ * from that node when the paragraph closes. The segments are recorded before
+ * that, so without this step they stay one code unit behind `node.value`.
+ */
+function realignTaskListItemText(
+  item: TraversableNode,
+  segments: RecordingState['segments'],
+): void {
+  const paragraph = item.children?.find(child => child.type === 'paragraph');
+  const head = paragraph?.children?.[0];
+  const segs = head && segments.get(head);
+  if (!segs || segs.length === 0 || !hasStringField(head, 'value'))
+    return;
+
+  const removed = segs[segs.length - 1].valueEnd - head.value.length;
+  if (removed <= 0)
+    return;
+
+  // The removed code unit is a space, a tab, or part of a line ending.
+  // It is always at the start of the first literal segment.
+  const [first, ...rest] = segs;
+  const realigned = rest.map(seg => ({
+    ...seg,
+    valueStart: seg.valueStart - removed,
+    valueEnd: seg.valueEnd - removed,
+  }));
+  if (first.valueEnd > removed) {
+    realigned.unshift({
+      ...first,
+      valueEnd: first.valueEnd - removed,
+      sourceStart: first.sourceStart + removed,
+    });
+  }
+  segments.set(head, realigned);
 }
 
 interface RangeResolutionMessages {
@@ -337,6 +377,8 @@ export const parseWithSourceMap = (
 
   function indexNode(node: TraversableNode): void {
     owned.add(node);
+    if (node.type === 'listItem' && typeof node.checked === 'boolean')
+      realignTaskListItemText(node, state.segments);
     const mappedSegments = state.segments.get(node)
       || state.inlineCodeSegments.get(node)
       || state.codeSegments.get(node);
