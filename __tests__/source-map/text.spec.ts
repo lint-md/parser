@@ -213,3 +213,54 @@ describe('parseMdWithSourceMap: text.value → raw source', () => {
     expect(full.end.offset).toBe(6);
   });
 });
+
+describe('parseMdWithSourceMap: first text of a GFM task list item', () => {
+  test.each([
+    ['unchecked', '- [ ] 学习vue', '学习vue'],
+    ['checked, ordered', '1. [x] 学习vue', '学习vue'],
+    ['tab after the marker', '- [ ]\t学习vue', '学习vue'],
+    ['extra space after the marker', '- [ ]  学习vue', ' 学习vue'],
+    ['line ending after the marker', '- [ ]\n学习vue', '学习vue'],
+    ['CRLF after the marker', '- [ ]\r\n学习vue', '\n学习vue'],
+    ['nested', '- [ ] **a**\n  - [x] 学习vue', '学习vue'],
+    ['in a blockquote', '> - [ ] 学习vue', '学习vue'],
+  ])('%s: every code unit maps to itself', (_label, md, value) => {
+    const { ast, sourceMap } = parseMdWithSourceMap(md);
+    const node = nodesOfType(ast, 'text').find(text => text.value === value);
+
+    expect(node).toBeDefined();
+    for (let index = 0; index < value.length; index++) {
+      const { start, end } = sourceMap.getSourceRange(node, index, index + 1);
+      expect(md.slice(start.offset, end.offset)).toBe(value[index]);
+    }
+    const whole = sourceMap.getSourceRange(node, 0, value.length);
+    expect(whole.start.offset).toBe(node.position.start.offset);
+    expect(whole.end.offset).toBe(node.position.end.offset);
+    expect(sourceMap.getRaw(node)).toBe(value);
+  });
+
+  test('a character reference directly after the marker keeps its span', () => {
+    const md = '- [ ] &amp;中\\(文';
+    const { ast, sourceMap } = parseMdWithSourceMap(md);
+    const node = nodesOfType(ast, 'text')[0];
+    const raw = Array.from(node.value as string, (_char, index) => {
+      const { start, end } = sourceMap.getSourceRange(node, index, index + 1);
+      return md.slice(start.offset, end.offset);
+    });
+
+    expect(node.value).toBe('&中(文');
+    expect(raw).toEqual(['&amp;', '中', '\\(', '文']);
+    expect(sourceMap.getRaw(node)).toBe('&amp;中\\(文');
+  });
+
+  test('later lines and later paragraphs keep their ranges', () => {
+    const md = '- [ ] one\n  two\n\n  three';
+    const { ast, sourceMap } = parseMdWithSourceMap(md);
+    const [first, second] = nodesOfType(ast, 'text');
+    const two = sourceMap.getSourceRange(first, 4, 7);
+
+    expect(first.value).toBe('one\ntwo');
+    expect(md.slice(two.start.offset, two.end.offset)).toBe('two');
+    expect(sourceMap.getRaw(second)).toBe('three');
+  });
+});
